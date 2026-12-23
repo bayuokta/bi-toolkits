@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.auth import UserSession, user_session
+from core.workspace_directory import clear_workspace_cache
 from . import settings as keys
 from .settings_store import SettingsStore
 
@@ -44,11 +45,13 @@ def sign_in(store: SettingsStore) -> dict[str, Any]:
     session = user_session()
     session.configure(store.get_str(keys.AUTH_TENANT_KEY, ""))
     session.sign_in()
+    clear_workspace_cache()
     return status(store)
 
 
 def sign_out(store: SettingsStore) -> dict[str, Any]:
     user_session().sign_out()
+    clear_workspace_cache()
     return status(store)
 
 

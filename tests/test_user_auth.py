@@ -18,15 +18,6 @@ from core.auth import (
     user_session,
 )
 from core.errors import ExtractionError
-from core.lineage_store import connect, initialize
-from core.report_catalog import catalog_reports, save_report_catalog
-from core.usage_service import discover_reports
-from core.snapshot import (
-    prepare_local_snapshot,
-    publish_snapshot,
-    read_meta,
-    SCHEMA_VERSION,
-)
 from core.tom_client import build_connection_string
 from core.xmla_client import interactive_connection_string
 from server.settings_store import SettingsStore
@@ -175,114 +166,6 @@ class InteractiveConnectionTests(unittest.TestCase):
         self.assertNotIn("Provider=MSOLAP", text)
 
 
-class ReportCatalogTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.root = Path(tempfile.mkdtemp())
-        self.db = self.root / "katalog.db"
-        self.conn = connect(self.db)
-        initialize(self.conn)
-        self.conn.execute(
-            "INSERT INTO workspace(workspace_id,name,state,type,is_active) "
-            "VALUES('ws','Workspace','Active','Workspace',1)"
-        )
-        self.conn.execute(
-            "INSERT INTO workspace(workspace_id,name,state,type,is_active) "
-            "VALUES('personal','PersonalWorkspace x','Active','PersonalGroup',1)"
-        )
-        self.conn.commit()
-
-    def tearDown(self) -> None:
-        self.conn.close()
-
-    def test_save_and_read_catalog(self) -> None:
-        rows = [
-            {
-                "id": "r1",
-                "workspaceId": "ws",
-                "datasetId": "ds",
-                "name": "Report 1",
-                "reportType": "PowerBIReport",
-                "format": "PBIR",
-                "modifiedDateTime": "2026-11-01",
-            },
-            {
-                "id": "r2",
-                "workspaceId": "personal",
-                "datasetId": "ds",
-                "name": "Personal",
-                "reportType": "PowerBIReport",
-                "format": "PBIR",
-            },
-            {
-                "id": "r3",
-                "workspaceId": "ws",
-                "datasetId": "ds",
-                "name": "[App] Report 1",
-                "reportType": "PowerBIReport",
-                "format": "PBIR",
-            },
-            {
-                "id": "r4",
-                "workspaceId": "ws",
-                "datasetId": "ds",
-                "name": "Paginated",
-                "reportType": "PaginatedReport",
-            },
-        ]
-        self.assertEqual(save_report_catalog(self.conn, rows), 4)
-        found = {row["report_id"]: row for row in catalog_reports(self.db, "ds")}
-        self.assertEqual(set(found), {"r1", "r2", "r3", "r4"})
-        self.assertEqual(found["r1"]["report_format"], "PBIR")
-        self.assertEqual(found["r2"]["is_personal"], 1)
-        self.assertEqual(found["r3"]["is_app"], 1)
-        self.assertEqual(found["r4"]["is_supported"], 0)
-
-    def test_full_sync_deactivates_missing_reports(self) -> None:
-        save_report_catalog(self.conn, [{"id": "old", "workspaceId": "ws", "datasetId": "ds"}])
-        save_report_catalog(self.conn, [{"id": "new", "workspaceId": "ws", "datasetId": "ds"}])
-        found = {row["report_id"] for row in catalog_reports(self.db, "ds")}
-        self.assertEqual(found, {"new"})
-
-
-class SnapshotTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.root = Path(tempfile.mkdtemp())
-        self.db = self.root / "work.db"
-        conn = connect(self.db)
-        initialize(conn)
-        conn.execute(
-            "INSERT INTO workspace(workspace_id,name,state,type,is_active) "
-            "VALUES('ws','Workspace','Active','Workspace',1)"
-        )
-        conn.commit()
-        conn.close()
-
-    def test_publish_and_prepare_snapshot(self) -> None:
-        target = self.root / "shared.db"
-        result = publish_snapshot(self.db, target)
-        self.assertGreater(result["size"], 0)
-        self.assertTrue(target.exists())
-        self.assertEqual(read_meta(target)["schema_version"], str(SCHEMA_VERSION))
-        self.assertTrue(Path(str(target) + ".sha256").exists())
-        local = self.root / "local.db"
-        prepared = prepare_local_snapshot(target, local)
-        self.assertTrue(prepared["updated"])
-        self.assertTrue(local.exists())
-
-    def test_checksum_mismatch_is_rejected(self) -> None:
-        target = self.root / "shared.db"
-        publish_snapshot(self.db, target)
-        Path(str(target) + ".sha256").write_text("deadbeef\n", encoding="ascii")
-        with self.assertRaises(ExtractionError):
-            prepare_local_snapshot(target, self.root / "local.db")
-
-    def test_newer_schema_is_rejected(self) -> None:
-        target = self.root / "shared.db"
-        publish_snapshot(self.db, target, extra_meta={"schema_version": "999"})
-        with self.assertRaises(ExtractionError):
-            prepare_local_snapshot(target, self.root / "local.db")
-
-
 class AuthSettingsTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
@@ -297,68 +180,7 @@ class AuthSettingsTests(unittest.TestCase):
         self.assertIs(store.auth(), user_session())
         self.assertEqual(user_session().tenant_id, "tenant")
 
-    def test_shared_db_settings(self) -> None:
-        store = SettingsStore(self.root / "settings.json", registry_reader=lambda: {})
-        store.set_shared_db_source(str(self.root / "share" / "snap.db"))
-        store.set_shared_db_local(str(self.root / "local.db"))
-        store.set_shared_db_auto(False)
-        self.assertTrue(store.shared_db_source().endswith("snap.db"))
-        self.assertTrue(store.shared_db_local().endswith("local.db"))
-        self.assertFalse(store.shared_db_auto())
 
-
-class CatalogDiscoveryTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.root = Path(tempfile.mkdtemp())
-        self.db = self.root / "shared.db"
-        conn = connect(self.db)
-        initialize(conn)
-        conn.execute(
-            "INSERT INTO workspace(workspace_id,name,state,type,is_active) "
-            "VALUES('ws','Workspace','Active','Workspace',1)"
-        )
-        conn.commit()
-        save_report_catalog(
-            conn,
-            [
-                {
-                    "id": "catalog-1",
-                    "workspaceId": "ws",
-                    "datasetId": "ds",
-                    "name": "Catalog report",
-                    "reportType": "PowerBIReport",
-                    "format": "PBIR",
-                    "modifiedDateTime": "2026-11-01",
-                }
-            ],
-        )
-        conn.close()
-
-    def test_user_mode_reads_catalog_without_member_access(self) -> None:
-        from core.api.transport import ApiError
-
-        class _Client:
-            def __init__(self, *_args: object, **_kwargs: object) -> None:
-                pass
-
-            def reports_in_group(self, _workspace: str) -> list[dict[str, object]]:
-                raise ApiError("denied", status_code=403)
-
-            def close(self) -> None:
-                pass
-
-        principal = UserSession()
-        principal.signed_in = True
-        with patch("core.analysis_scan.PowerBILineageClient", _Client):
-            entries, method, notes = discover_reports(
-                principal,
-                dataset_id="ds",
-                workspace_id="ws",
-                database=self.db,
-            )
-        self.assertEqual([entry.report_id for entry in entries], ["catalog-1"])
-        self.assertEqual(method, "catalog")
-        self.assertTrue(any("catalog" in note for note in notes))
 
 
 if __name__ == "__main__":

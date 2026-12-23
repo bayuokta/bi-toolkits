@@ -22,11 +22,10 @@ from core.compare_service import read_snapshot
 from core.model_compare import compare_snapshots, item_diff, normalize_options
 from core.paths import outputs_dir
 from core.requests import CompareRequest, CompareSide
-from core.usage_service import resolve_names
+from core.workspace_directory import resolve_names
 from core.xmla_client import workspace_endpoint
 
 from ..settings_store import SettingsStore
-from ..shared_db import active_database_path
 from .metadata import instances_payload, workspaces_payload
 
 _LOCK = threading.Lock()
@@ -72,7 +71,6 @@ def build_state(store: SettingsStore) -> dict[str, Any]:
     catalog = workspaces_payload(store)
     instances = instances_payload()
     return {
-        "database": catalog.get("database") or "",
         "hint": catalog.get("hint") or "",
         "workspaces": catalog.get("workspaces") or [],
         "instances": instances.get("instances") or [],
@@ -116,9 +114,8 @@ def _read_side(
     workspace_name = str(body.get("workspace_name") or "").strip()
     dataset_name = str(body.get("dataset_name") or "").strip()
     if not workspace_name or not dataset_name:
-        database = active_database_path(store)
         workspace_name, dataset_name = resolve_names(
-            database, side.workspace_id, side.dataset_id
+            principal, side.workspace_id, side.dataset_id
         )
     endpoint = workspace_endpoint(principal.tenant_id or "myorg", workspace_name)
     tokens = EntraTokens(principal)

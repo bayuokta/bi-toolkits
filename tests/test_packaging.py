@@ -51,7 +51,6 @@ class CliDispatcherTests(unittest.TestCase):
             "report",
             "model",
             "tsd",
-            "lineage",
             "analyze",
             "table-sources",
             "partition",
@@ -125,10 +124,10 @@ class PackagingAssetsTests(unittest.TestCase):
         compile(text, "bi_tools.spec", "exec")
         self.assertIn('name=APP_NAME', text)
         self.assertIn('name="bi-tools-cli"', text)
-        self.assertIn('name="bi-tools-sync"', text)
+        self.assertNotIn("bi-tools-sync", text)
         self.assertNotIn("classic", text)
         self.assertNotIn("PySide6", text.split("excludes")[0])
-        self.assertEqual(text.count("console=True"), 3)
+        self.assertEqual(text.count("console=True"), 2)
         self.assertIn('collect_all("playwright")', text)
         self.assertIn('collect_submodules("server")', text)
         self.assertIn('collect_submodules("uvicorn")', text)
@@ -205,37 +204,20 @@ class PackagingAssetsTests(unittest.TestCase):
         self.assertIn("actions/upload-artifact@v6", release)
         self.assertNotIn("actions/upload-artifact@v4", release)
 
-    def test_release_builds_sync_wheel(self) -> None:
+    def test_release_has_no_sync_wheel_or_notebook(self) -> None:
         text = (ROOT / ".github" / "workflows" / "release.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("pip wheel . --no-deps", text)
-        self.assertIn("bitools_sync-$version-*.whl", text)
-        self.assertIn("dist/bitools_sync-*.whl", text)
-        # Salinan nama tetap untuk URL /releases/latest/download.
-        self.assertIn("bitools_sync-latest-py3-none-any.whl", text)
-        self.assertIn("Copy-Item $wheel.FullName $alias -Force", text)
+        self.assertNotIn("pip wheel . --no-deps", text)
+        self.assertNotIn("bitools_sync", text)
+        self.assertFalse((ROOT / "notebooks").exists())
         build = (ROOT / "packaging" / "build.ps1").read_text(encoding="utf-8")
-        self.assertIn("Wheel bitools-sync", build)
-
-    def test_fabric_notebook_uses_wheel(self) -> None:
-        import json
-
-        path = ROOT / "notebooks" / "bi_tools_sync.ipynb"
-        self.assertTrue(path.exists())
-        notebook = json.loads(path.read_text(encoding="utf-8"))
-        text = "\n".join(
-            "".join(cell.get("source") or []) for cell in notebook["cells"]
-        )
-        for marker in (
-            "releases/latest/download/bitools_sync-latest-py3-none-any.whl",
-            "%pip install",
-            "run_sync(",
-            "SyncOptions(",
-        ):
-            self.assertIn(marker, text)
-        readme = (ROOT / "notebooks" / "README.md").read_text(encoding="utf-8")
-        self.assertIn("rotasi", readme.lower())
+        self.assertNotIn("Wheel bitools-sync", build)
+        self.assertNotIn("bitools_sync", build)
+        spec = (ROOT / "packaging" / "bi_tools.spec").read_text(encoding="utf-8")
+        self.assertNotIn("bi-tools-sync", spec)
+        self.assertFalse((ROOT / "sync").exists())
+        self.assertFalse((ROOT / "pyproject.toml").exists())
 
     def test_release_notes_are_built_from_changelog(self) -> None:
         text = (ROOT / ".github" / "workflows" / "release.yml").read_text(

@@ -120,7 +120,7 @@ Chevron memakai 1.8–2; ikon informasi 1.7; centang tema/toast 2.2.
 | Calculation item | `square-function` |
 | Toggle tree | `chevron-right` (baris 383) |
 
-### Kanvas Lineage — `web/js/views/partitions-lineage.js:440–446`
+### Halaman Partitions — `web/js/views/partitions.js`
 
 | Hue node | Ikon |
 |---|---|
@@ -189,20 +189,19 @@ Chevron memakai 1.8–2; ikon informasi 1.7; centang tema/toast 2.2.
 |---|---|---|
 | `arrow-left-right` | 1 | index.html:820 |
 | `arrow-right` | 1 | index.html:854 |
-| `box` | 2 | analysis.js:36, partitions-lineage.js:442 |
+| `box` | 2 | analysis.js:36, partitions.js:442 |
 | `braces` | 2 | analysis.js:33, compare.js:58 |
 | `chart-column` | 4 | index.html:81, 347, 782; analysis.js:20 |
 | `chart-line` | 1 | index.html:71 |
 | `check` | 5 | index.html:318, 1512, 1529, 1939; analysis-rows.js status **Used** |
 | `chevron-down` | 1 | analysis.js:26 |
-| `chevron-right` | 4 | analysis.js:9, 40; compare.js:383; partitions-lineage.js:8 |
+| `chevron-right` | 4 | analysis.js:9, 40; compare.js:383; partitions.js:8 |
 | `chevron-up` | 3 | index.html:1568; analysis.js:27; table-sources.js sort |
 | `chevrons-up-down` | 1 | table-sources.js sort |
-| `circle` | 1 | partitions-lineage.js:446 |
 | `code-xml` | 1 | analysis.js:16 |
 | `columns-2` | 2 | index.html:933; analysis-shared.js column |
 | `copy` | 1 | analysis.js:28 |
-| `database` | 3 | analysis.js:17; compare.js:60; partitions-lineage.js:440 |
+| `database` | 3 | analysis.js:17; compare.js:60; partitions.js:440 |
 | `download` | 4 | index.html:101, 967, 1204; analysis.js:37 |
 | `ellipsis-vertical` | 1 | analysis.js:25 |
 | `eye-off` | 1 | analysis.js:22 |
@@ -210,7 +209,7 @@ Chevron memakai 1.8–2; ikon informasi 1.7; centang tema/toast 2.2.
 | `file-chart-column` | 1 | analysis.js:19 |
 | `file-code` | 1 | index.html:291 |
 | `file-spreadsheet` | 2 | index.html:275, 283 |
-| `file-text` | 4 | index.html:93, 569; partitions-lineage.js:445; analysis-shared.js page |
+| `file-text` | 4 | index.html:93, 569; partitions.js:445; analysis-shared.js page |
 | `filter` | 1 | analysis.js:21 |
 | `folder` | 1 | index.html:301 |
 | `git-branch` | 1 | analysis.js:30 |
@@ -222,25 +221,23 @@ Chevron memakai 1.8–2; ikon informasi 1.7; centang tema/toast 2.2.
 | `link-2` | 2 | analysis.js:15; compare.js:57 |
 | `lock` | 2 | index.html:367; analysis-rows.js status **Must keep** |
 | `maximize-2` | 1 | index.html:1706 |
-| `minus` | 1 | index.html:1028 |
 | `network` | 1 | analysis.js:31 |
 | `panel-left-close` | 1 | index.html:110 |
 | `play` | 2 | index.html:131, 809 |
-| `plus` | 1 | index.html:1032 |
 | `refresh-cw` | 2 | index.html:197; analysis.js:38 |
 | `rows-3` | 1 | analysis.js:12 |
 | `search` | 4 | index.html: srcSearch, picker workspace/model; table-sources.js empty state |
 | `settings` | 1 | analysis.js:39 |
-| `sigma` | 3 | analysis.js:14; compare.js:56; partitions-lineage.js:444 |
+| `sigma` | 3 | analysis.js:14; compare.js:56; partitions.js:444 |
 | `sliders-horizontal` | 2 | index.html:106, 805 |
 | `square-function` | 2 | analysis.js:29; compare.js:63 |
-| `table` | 4 | analysis.js:11, 35; compare.js:55; partitions-lineage.js:443 |
+| `table` | 4 | analysis.js:11, 35; compare.js:55; partitions.js:443 |
 | `table-2` | 2 | index.html:1181; analysis-shared.js calculatedTable |
 | `table-properties` | 1 | analysis.js:32 |
 | `triangle-alert` | 1 | analysis-rows.js status **Used by unused** |
 | `bookmark` | 2 | analysis-shared.js row icon dan menu bookmark |
 | `users` | 3 | compare.js:59; analysis-shared.js role/member |
-| `workflow` | 2 | partitions-lineage.js:441; analysis-shared.js mquery |
+| `workflow` | 2 | partitions.js:441; analysis-shared.js mquery |
 | `x` | 12 | index.html:1591, 1629, 1655, 1675, 1709, 1727, 1813, 1845, 1870, 1889, 1907; analysis-rows.js status **Unused** |
 
 <!-- icon-inventory:end -->

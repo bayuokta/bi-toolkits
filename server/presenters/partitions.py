@@ -16,19 +16,16 @@ from core.requests import (
     PartitionRefreshRequest,
     PartitionRequest,
 )
-from core.usage_service import resolve_names
+from core.workspace_directory import resolve_names
 
 from ..settings_store import SettingsStore
-from ..shared_db import active_database_path
 from . import metadata as metadata_presenter
 from .service_picker import workspace_picklist
 
 
 def build_state(store: SettingsStore) -> dict[str, Any]:
-    database = active_database_path(store)
-    options, _duplicates, hint = workspace_picklist(str(database))
+    options, _duplicates, hint = workspace_picklist(store)
     return {
-        "database": str(database),
         "hint": hint,
         "workspaces": [
             {
@@ -61,19 +58,11 @@ def _base_request(
     dataset_id = str(payload.get("dataset_id") or "").strip()
     if not workspace_id or not dataset_id:
         raise ExtractionError("Choose a workspace and semantic model first.")
+    principal = store.auth()
+    principal.validate()
     workspace_name, dataset_name = resolve_names(
-        active_database_path(store), workspace_id, dataset_id
+        principal, workspace_id, dataset_id
     )
-    if not workspace_name:
-        raise ExtractionError(
-            "Workspace name was not found in the SQLite catalog. Run workspace "
-            "catalog sync in Settings."
-        )
-    if not dataset_name:
-        raise ExtractionError(
-            "Semantic model name was not found in the SQLite catalog. Reload "
-            "the semantic model list."
-        )
     return PartitionRequest(
         workspace_id=workspace_id,
         dataset_id=dataset_id,

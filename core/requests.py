@@ -486,7 +486,8 @@ class AnalysisRequest:
     """Input analisa kolom semantic model Power BI Service (read-only).
 
     Nama workspace/dataset dipakai untuk endpoint XMLA dan catalog; bila kosong,
-    CLI/GUI mengisinya dari katalog SQLite (:func:`core.usage_service.resolve_names`).
+    CLI/web mengisinya lewat direktori live
+    (:mod:`core.workspace_directory`). Hasil tidak pernah ditulis ke database.
     """
 
     workspace_id: str
@@ -494,9 +495,7 @@ class AnalysisRequest:
     workspace_name: str = ""
     dataset_name: str = ""
     output: Path | None = None
-    database: Path | None = None
     include_other_workspaces: bool = True
-    include_personal: bool = False
     include_reports: bool = True
     refresh: bool = False
     max_reports: int | None = None
@@ -514,7 +513,6 @@ class AnalysisRequest:
             if target.suffix.lower() not in {".xlsx"}:
                 target = target.with_suffix(".xlsx")
             object.__setattr__(self, "output", target)
-        object.__setattr__(self, "database", self.database and _path(self.database))
         if self.max_reports is not None:
             value = int(self.max_reports)
             if value <= 0:
@@ -542,14 +540,11 @@ class AnalysisRequest:
             "dataset_id": self.dataset_id,
             "dataset_name": self.dataset_name,
             "include_other_workspaces": self.include_other_workspaces,
-            "include_personal": self.include_personal,
             "include_reports": self.include_reports,
             "refresh": self.refresh,
             "max_reports": self.max_reports,
             "scan_workers": self.scan_workers,
         }
-        if self.database is not None:
-            payload["database"] = self.database
         return payload
 
 

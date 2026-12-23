@@ -280,7 +280,7 @@ function backupApplyState(data) {
     setSelectValue("rstWorkspace", target.restore.workspaceId || target.workspaceId);
   }
   $("#bakSourceHint").textContent =
-    data.hint || "The workspace list comes from the shared catalog.";
+    data.hint || "The workspace list is loaded live from Power BI.";
   $("#bakFolder").value = target.folder;
   $("#bakName").value = target.prefix;
   restoreRenderFiles();

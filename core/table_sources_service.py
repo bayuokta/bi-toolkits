@@ -9,17 +9,15 @@ mengembalikan baris peta + daftar kegagalan.
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
 from .errors import ExtractionError
-from .lineage_service import node_detail, workspace_detail
 from .requests import normalize_guid
 from .table_sources import rows_from_analysis
 from .usage_service import analyze_dataset
-from .usage_store import initialize as initialize_usage
+from .usage_store import close_quietly, connect_memory
+from .workspace_directory import resolve_names
 from .xmla_client import XmlaError
 
 Log = Callable[[str], None]
@@ -35,9 +33,9 @@ def _silent(message: str) -> None:
 def prepare_targets(
     raw_targets: Iterable[Mapping[str, Any]],
     *,
-    database: Path | str,
+    principal: Any,
 ) -> list[dict[str, str]]:
-    """Validasi GUID, dedupe, lengkapi nama dari katalog, dan batasi jumlah."""
+    """Validasi GUID, dedupe, lengkapi nama live, dan batasi jumlah."""
     prepared: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
     for raw in raw_targets or []:
@@ -60,36 +58,18 @@ def prepare_targets(
             "dataset_name": str(raw.get("dataset_name") or "").strip(),
             "endpoint": str(raw.get("endpoint") or "").strip(),
         }
-        if not item["workspace_name"]:
-            try:
-                workspace = workspace_detail(database, workspace_id)
-                item["workspace_name"] = (
-                    str(workspace.name or "") if workspace else ""
-                )
-            except ExtractionError:
-                item["workspace_name"] = ""
-        if not item["dataset_name"]:
-            try:
-                dataset = node_detail(database, dataset_id)
-                item["dataset_name"] = str((dataset or {}).get("name") or "")
-            except ExtractionError:
-                item["dataset_name"] = ""
         if not item["workspace_name"] or not item["dataset_name"]:
-            missing = [
-                label
-                for label, value in (
-                    ("workspace name", item["workspace_name"]),
-                    ("semantic model name", item["dataset_name"]),
+            try:
+                live_workspace, live_dataset = resolve_names(
+                    principal, workspace_id, dataset_id
                 )
-                if not value
-            ]
-            raise ExtractionError(
-                f"Cannot resolve workspace/semantic model names for "
-                f"{workspace_id}/{dataset_id}: Cannot determine "
-                + " and ".join(missing)
-                + " from the catalog. Run Data sync in Settings "
-                "(or run a lineage scan), then try again."
-            )
+            except ExtractionError as exc:
+                raise ExtractionError(
+                    "Cannot resolve workspace/semantic model names for "
+                    f"{workspace_id}/{dataset_id}: {exc}"
+                ) from exc
+            item["workspace_name"] = item["workspace_name"] or live_workspace
+            item["dataset_name"] = item["dataset_name"] or live_dataset
         prepared.append(item)
     if not prepared:
         raise ExtractionError("Choose at least one workspace and semantic model.")
@@ -105,7 +85,6 @@ def run_prepared_targets(
     targets: Iterable[Mapping[str, Any]],
     *,
     principal: Any,
-    database: Path | str,
     log: Log = _silent,
     cancel: Any | None = None,
     client_factory: Callable[[Mapping[str, Any]], Any] | None = None,
@@ -113,9 +92,7 @@ def run_prepared_targets(
 ) -> dict[str, Any]:
     """Petakan target yang sudah dinormalisasi; kegagalan per model terisolasi."""
     items = [dict(target) for target in (targets or [])]
-    session_conn = sqlite3.connect(":memory:", check_same_thread=False)
-    session_conn.row_factory = sqlite3.Row
-    initialize_usage(session_conn)
+    session_conn = connect_memory()
     rows: list[dict[str, Any]] = []
     failures: list[dict[str, str]] = []
     should_stop = cancel.is_set if cancel is not None else None
@@ -137,7 +114,6 @@ def run_prepared_targets(
                     dataset_id=str(target.get("dataset_id") or ""),
                     dataset_name=dataset_name,
                     principal=principal,
-                    database=database,
                     include_reports=False,
                     session=session_conn,
                     log=log,
@@ -164,7 +140,7 @@ def run_prepared_targets(
             if progress is not None:
                 progress(index, len(items), target)
     finally:
-        session_conn.close()
+        close_quietly(session_conn)
     rows.sort(
         key=lambda row: (
             str(row.get("workspace") or "").casefold(),
@@ -184,18 +160,16 @@ def run_table_sources(
     raw_targets: Iterable[Mapping[str, Any]],
     *,
     principal: Any,
-    database: Path | str,
     log: Log = _silent,
     cancel: Any | None = None,
     client_factory: Callable[[Mapping[str, Any]], Any] | None = None,
     progress: Progress | None = None,
 ) -> dict[str, Any]:
     """Entry point cepat: siapkan target lalu jalankan mapping."""
-    targets = prepare_targets(raw_targets, database=database)
+    targets = prepare_targets(raw_targets, principal=principal)
     return run_prepared_targets(
         targets,
         principal=principal,
-        database=database,
         log=log,
         cancel=cancel,
         client_factory=client_factory,

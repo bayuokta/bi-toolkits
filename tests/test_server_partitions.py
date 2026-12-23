@@ -19,7 +19,7 @@ from core.errors import ExtractionError  # noqa: E402
 from server.app import create_app  # noqa: E402
 from server.presenters import partitions as presenter  # noqa: E402
 from server.settings_store import SettingsStore  # noqa: E402
-from tests.helpers import use_user  # noqa: E402
+from tests.helpers import install_workspace_directory, use_user  # noqa: E402
 
 WORKSPACE = "11111111-2222-3333-4444-555555555555"
 DATASET = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -42,13 +42,13 @@ class PartitionPresenterTests(unittest.TestCase):
         self.store = SettingsStore(
             self.root / "settings.json", registry_reader=lambda: {}
         )
-        self.store.set_shared_db_local(str(self.root / "shared" / "bi_tools.db"))
-        self.store.set_lineage_db(self.root / "katalog.db")
+        use_user(self.store)
+        install_workspace_directory(self.store.auth(), [])
 
     def test_state_has_refresh_types_and_confirmation(self) -> None:
         state = presenter.build_state(self.store)
         self.assertEqual(state["workspaces"], [])
-        self.assertIn("catalog sync", state["hint"])
+        self.assertIn("No workspace was returned", state["hint"])
         self.assertIn("full", state["refresh_types"])
         self.assertEqual(state["confirmation"], "PROCESS")
 
@@ -130,8 +130,6 @@ class PartitionEndpointTests(unittest.TestCase):
         self.store = SettingsStore(
             self.root / "settings.json", registry_reader=lambda: {}
         )
-        self.store.set_shared_db_local(str(self.root / "shared" / "bi_tools.db"))
-        self.store.set_lineage_db(self.root / "katalog.db")
         self.app = create_app(settings_store=self.store, web_root=web)
         self.client = TestClient(self.app)
 

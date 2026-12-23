@@ -84,7 +84,7 @@ function syncDocumentPanels() {
         "Type a workspace name to filter, or open the list.";
       return data;
     }).catch(function (error) {
-      addLog("Workspace catalog could not be read: " + error.message, "error");
+      addLog("Workspaces could not be loaded: " + error.message, "error");
     });
   }
 

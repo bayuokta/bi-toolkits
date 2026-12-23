@@ -23,7 +23,6 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "report": ("cli.report", "report metadata from .pbix or Power BI Service"),
     "model": ("cli.model", "semantic model metadata via XMLA"),
     "tsd": ("cli.tsd", "TSD document (HTML) from the metadata workbook"),
-    "lineage": ("cli.lineage", "scan, search, and Power BI lineage"),
     "analyze": ("cli.analysis", "column sizes + usage across reports"),
     "table-sources": (
         "cli.table_sources",
@@ -46,7 +45,6 @@ Commands:
   report           report metadata from .pbix or Power BI Service
   model            semantic model metadata via XMLA
   tsd              TSD document (HTML) from the metadata workbook
-  lineage          scan, search, and Power BI lineage
   analyze          column sizes + usage across reports
   table-sources    map Power BI tables to M source tables across models
   compare          TOM snapshot for semantic model comparison (internal)

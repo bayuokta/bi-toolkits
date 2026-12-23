@@ -17,9 +17,8 @@ from pathlib import Path
 
 from core.auth import ServicePrincipal
 from core.errors import ExtractionError
-from core.lineage_api import PowerBILineageClient
-from core.lineage_store import DEFAULT_DB
 from core.paths import outputs_dir
+from core.powerbi_rest import PowerBIClient
 from core.requests import normalize_guid
 from core.table_sources import write_table_sources
 from core.table_sources_service import prepare_targets, run_prepared_targets
@@ -51,7 +50,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--workspace-name",
-        help="Workspace name (default: from SQLite catalog).",
+        help="Workspace name (default: resolved live from Power BI REST).",
     )
     parser.add_argument(
         "--dataset-name",
@@ -59,17 +58,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=[],
         help=(
             "Semantic model name matching --dataset-id order; repeat for each "
-            "model when the catalog cannot resolve names."
+            "model when live lookup cannot resolve names."
         ),
     )
     parser.add_argument(
         "--out",
         help="Output workbook path (default: outputs\\Table_Source_Mapping_<timestamp>.xlsx).",
-    )
-    parser.add_argument(
-        "--db",
-        default=str(DEFAULT_DB),
-        help=f"SQLite catalog database (default: {DEFAULT_DB}).",
     )
     parser.add_argument(
         "--env-file",
@@ -126,7 +120,7 @@ def _all_dataset_targets(
 ) -> list[dict[str, str]]:
     workspace_id = normalize_guid(args.workspace_id, "Workspace ID")
     workspace_name = str(args.workspace_name or "").strip()
-    client = PowerBILineageClient(principal)
+    client = PowerBIClient(principal)
     try:
         datasets = client.datasets_in_group(workspace_id)
     finally:
@@ -195,13 +189,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         principal = ServicePrincipal.from_env(args.env_file)
         principal.validate()
-        database = Path(args.db).expanduser() if args.db else DEFAULT_DB
         raw = _raw_targets(args, principal)
-        targets = prepare_targets(raw, database=database)
+        targets = prepare_targets(raw, principal=principal)
         result = run_prepared_targets(
             targets,
             principal=principal,
-            database=database,
             log=log,
         )
         rows = result["rows"]

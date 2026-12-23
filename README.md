@@ -2,6 +2,15 @@
 
 Ekspor metadata report (dari file `.pbix`) dan semantic model (via XMLA) ke Excel, analisa pemakaian kolom/measure, dokumen TSD, dan lineage Power BI Service. Antarmuka berupa **web lokal** (server Python di `127.0.0.1` yang dibuka di browser), ditambah perintah baris. PySide6 sudah dihapus di 0.4.0. Repo ini terpisah dari project Power BI (PBIP) yang diekstrak.
 
+> **Arsitektur saat ini (tanpa SQLite persisten):** semua workspace, dataset,
+> report, dan report usage diambil live lewat Power BI/Fabric REST. Daftar
+> report pemakai dataset di halaman Analisa memakai Fabric REST beta
+> `relations/downstream`; tidak ada Admin API, program sync, snapshot SQLite,
+> atau halaman Lineage SQLite. Satu-satunya SQLite adalah sesi `:memory:` untuk
+> Analisa selama proses server hidup. Riwayat keputusan ada di
+> [`docs/ARCHITECTURE_CHANGES.md`](docs/ARCHITECTURE_CHANGES.md).
+
+
 ## Struktur
 
 ```
@@ -22,26 +31,18 @@ core\                           logika ekstraksi, tanpa UI atau terminal
     assets.py                   ScreenshotSet, penamaan file, data URI, daftar objek dekoratif
     hints.py                    hint posisi absolut visual (dari workbook report) untuk pairing capture
     credentials.py              identitas RLS (username + roles) dari env/.env
-  auth.py                       sesi akun 365 (azure-identity, tanpa client id) + service principal untuk program sync
+  auth.py                       sesi akun 365 (azure-identity, tanpa client id) + service principal untuk CLI
+  powerbi_rest.py               client REST member Power BI (workspace, dataset, report)
+  workspace_directory.py        direktori live workspace/dataset + cache in-memory + resolver nama
   api\
     transport.py                HTTP bersama: token, retry 429/5xx, long running operation, pagination
   xmla_client.py                koneksi ADOMD; token Power BI; parse/bangun endpoint workspace
   metadata_common.py            usage report, dependency DAX, styling Excel
   m_lineage.py                  parser lineage kolom dari query M
-  lineage_api.py                client Power BI REST API (Scanner admin, paging admin, dataset/report per workspace)
-  lineage_transform.py          transform hasil scan -> node, edge, datasource
-  lineage_store.py              schema SQLite lineage + katalog workspace, pencarian, traversal, diagnostik
-  lineage_service.py            akses baca read-only untuk web/CLI (ringkasan, cari, lineage, ekspor, workspace)
-  lineage_layout.py             tata letak kanvas lineage (root, upstream kiri, downstream kanan)
-  lineage_scan.py               orkestrasi scan + riwayat scan_run
-  catalog_sync.py               sinkronisasi daftar workspace ke SQLite + riwayat workspace_sync_run
-  lineage_export.py             export hasil lineage ke CSV
   column_stats.py               ukuran kolom/tabel dari DMV VertiPaq (data + hierarki atribut)
   report_usage.py               pemakaian field dari definisi report PBIR + PBIR-Legacy
   usage_store.py                tabel SQLite analisa kolom (cache report, pemakaian, snapshot ukuran)
   usage_service.py              orkestrasi analisa: daftar report, referensi model, verdict, ekspor
-  report_catalog.py             katalog report per dataset untuk database bersama
-  snapshot.py                   publish/unduh snapshot SQLite + checksum sidecar + schema version
   model_compare.py              diff definisi TMDL/TMSL TOM (read-only)
   compare_service.py            subprocess snapshot TOM (token stdin)
   tom_compare.py                serializer objek TOM (TMDL/TMSL) di proses anak
@@ -54,18 +55,8 @@ core\                           logika ekstraksi, tanpa UI atau terminal
   errors.py                     ExtractionError (pesan yang ditampilkan ke pengguna)
   paths.py                      folder aplikasi + outputs\ + data\ (fallback %LOCALAPPDATA% saat read-only)
   version.py                    APP_NAME + __version__ (satu sumber untuk exe, installer, dan tag rilis)
-cli\                            perintah baris (argparse): report.py, model.py, tsd.py, lineage.py, analysis.py, compare.py, partition.py
-  __main__.py                   dispatcher bi-tools-cli (report/model/tsd/lineage/analyze/partition/install-browser)
-sync\                           program sync service principal (hanya paket ini yang memanggil Admin API)
-  flow.py                       orkestrasi katalog -> lineage -> katalog report -> snapshot
-  admin_api.py                  AdminClient: admin/groups, Scanner API, admin/reports
-  catalog.py                    katalog workspace + katalog report
-  lineage.py                    scan lineage admin/member
-  __main__.py                   CLI bi-tools-sync (run/workspaces/lineage)
-sync_main.py                    entry point ``bi-tools-sync`` (program sync service principal)
-pyproject.toml                  build wheel bitools-sync untuk notebook Fabric
-notebooks\bi_tools_sync.ipynb   notebook Fabric: sync + upload snapshot
-notebooks\README.md             setup notebook, jadwal pipeline, rotasi secret
+cli\                            perintah baris (argparse): report.py, model.py, tsd.py, analysis.py, compare.py, partition.py, table_sources.py
+  __main__.py                   dispatcher bi-tools-cli (report/model/tsd/analyze/table-sources/partition/install-browser)
 server\                         server web lokal (FastAPI + uvicorn, hanya 127.0.0.1)
   __main__.py                   python -m server [--port] [--no-browser]
   app.py                        pabrik aplikasi, rute API, aset web, penjaga token
@@ -75,9 +66,8 @@ server\                         server web lokal (FastAPI + uvicorn, hanya 127.0
   settings_store.py             preferensi JSON + migrasi sekali dari registry QSettings 0.3.x
   settings.py                   kunci preferensi web
   auth_state.py                 status/sign-in/sign-out akun 365
-  shared_db.py                  resolusi snapshot database bersama
-  presenters\                   logika web tanpa Qt: settings, metadata, tsd, analysis, compare, lineage, partitions
-  api\                          system, settings, catalog, metadata, tsd, analysis, compare, lineage, partitions, files, jobs
+  presenters\                   logika web tanpa Qt: settings, metadata, tsd, analysis, compare, partitions, table_sources, backup
+  api\                          system, settings, metadata, tsd, analysis, compare, partitions, table_sources, backup, files, jobs
 web\                            aset statis: index.html, styles.css, app.js, api.js, js\core, js\views (tanpa build step)
 templates\tsd.template.html     template TSD gaya Confluence (salinan repo template-tsd)
 tests\                          uji angka acuan, TSD, lineage, dan penanganan error
@@ -86,11 +76,9 @@ libs\tom\*.dll                  dependency TOM/MSAL untuk refresh partisi (net47
 extract_report_metadata.py      wrapper CLI report (perintah lama tetap berfungsi)
 extract_model_metadata.py       wrapper CLI model
 extract_tsd.py                  wrapper CLI generate TSD
-extract_lineage.py              wrapper CLI lineage
 analyze_semantic_model.py       wrapper CLI analisa ukuran + pemakaian kolom
 verify_reference.py             verifikasi angka acuan report + model (opsional, butuh Desktop untuk model)
 outputs\                        hasil generate: Report_Metadata.xlsx, Semantic_Model_Metadata.xlsx, TSD_*.html/json, ekspor analisa (TIDAK di-commit)
-data\bi_tools.db                 database lineage + katalog + cache analisa CLI (TIDAK di-commit)
 TSD_assets\                     cache screenshot page/visual/mobile di dalam outputs\ (TIDAK di-commit)
 .env.example                    contoh kredensial CLI lineage dan screenshot (RLS)
 packaging\                      bi_tools.spec (PyInstaller onedir), bi-tools.iss (Inno Setup),
@@ -101,70 +89,36 @@ packaging\                      bi_tools.spec (PyInstaller onedir), bi-tools.iss
 requirements.txt
 ```
 
-## Autentikasi akun 365 dan database bersama
+## Autentikasi akun 365 dan data live
 
-Aplikasi web memakai **akun 365** (tanpa client id): REST dan Fabric lewat
-`azure-identity` browser, sedangkan XMLA (ADOMD/TOM) memakai dialog login
+Aplikasi web memakai **akun 365** (tanpa client id): REST Power BI dan Fabric
+lewat `azure-identity` browser, sedangkan XMLA (ADOMD/TOM) memakai dialog login
 MSOLAP. Token akses disimpan di memori proses; refresh token disimpan
 terenkripsi oleh `azure-identity` di cache kredensial OS
 (`%LOCALAPPDATA%\.IdentityService\bi-tools.nocae`, DPAPI). **Sign out**
 menghapus berkas cache itu, sehingga login berikutnya meminta kredensial lagi.
-Klik
-**Sign in** di Pengaturan.
 
-Untuk XMLA interaktif, server menjalankan **worker ADOMD** (`cli\xmla_worker.py`) di proses terpisah dengan Tk message loop, karena dialog MSOLAP tidak bisa dipompa dari thread job uvicorn. Worker membuka koneksi sekali lalu melayani query lewat JSON. Jendela login hanya tampil sampai login berhasil, lalu disembunyikan; worker tanpa aktivitas ditutup otomatis setelah 10 menit dan seluruh worker dihentikan saat server berhenti.
+Untuk XMLA interaktif, server menjalankan **worker ADOMD** (`cli\xmla_worker.py`)
+di proses terpisah dengan Tk message loop, karena dialog MSOLAP tidak bisa
+dipompa dari thread job uvicorn. Worker membuka koneksi sekali lalu melayani
+query lewat JSON. Jendela login hanya tampil sampai login berhasil, lalu
+disembunyikan; worker tanpa aktivitas ditutup otomatis setelah 10 menit dan
+seluruh worker dihentikan saat server berhenti.
 
-Program terpisah **`bi-tools-sync.exe`** memakai service principal untuk
-endpoint Admin (katalog workspace, Scanner API, `admin/reports`). Hasilnya
-diterbitkan sebagai snapshot SQLite:
-
-```powershell
-python sync_main.py --database data\bi_tools_sync.db --snapshot-out "D:\Share\bi_tools_snapshot.db"
-
-# Dari paket, kredensial bisa lewat environment atau .env di folder kerja:
-# bi-tools-sync.exe --env-file "D:\sync\.env" --snapshot-out "D:\Share\bi_tools_snapshot.db"
-```
-
-Aplikasi interaktif menyalin snapshot ke cache lokal (`data\shared\bi_tools.db`) dan membukanya read-only. Salinan diperbarui otomatis ketika file sumber berubah (checksum sidecar `.sha256` dibandingkan dengan salinan lokal, fallback mtime+size bila sidecar tidak ada; dicek saat server start dan saat database diakses); tombol **Refresh now** memaksa salinan ulang, dan toggle **Refresh automatically** bisa dimatikan.
-Jangan membuka SQLite langsung dari folder SharePoint/OneDrive. Laporan report
-dibaca dari tabel `report_catalog`; definisi report tetap diunduh live dengan
-akun user.
-
-### Notebook Fabric (jadwal otomatis)
-
-Aset rilis menyertakan wheel `bitools_sync-<versi>-py3-none-any.whl` beserta
-salinan nama tetap `bitools_sync-latest-py3-none-any.whl`. Notebook
-`notebooks\bi_tools_sync.ipynb` memasang salinan itu lewat URL
-`/releases/latest/download/`, sehingga tidak perlu diperbarui setiap rilis dan
-tetap bekerja walaupun rilis lama dihapus. Panduan lengkap (grant Graph, jadwal
-pipeline, rotasi secret) ada di `notebooks\README.md`.
-
-### Upload snapshot ke SharePoint
-
-Program sync bisa langsung mengunggah snapshot ke document library SharePoint
-(Graph app-only). Service principal butuh izin aplikasi Graph `Sites.Selected`
-(disarankan) atau `Sites.ReadWrite.All` yang sudah di-consent, plus grant untuk
-site tujuan.
-
-```powershell
-python -m sync check --sharepoint-host contoso.sharepoint.com `
-  --sharepoint-site /teams/Data --sharepoint-library Documents --sharepoint-folder "Apps/BI Tools"
-
-python -m sync run --full --upload --sharepoint-host contoso.sharepoint.com `
-  --sharepoint-site /teams/Data --sharepoint-library Documents --sharepoint-folder "Apps/BI Tools"
-```
-
-Nilai yang sama bisa disimpan di `.env` (`SP_HOSTNAME`, `SP_SITE_PATH`,
-`SP_DRIVE_NAME`, `SP_FOLDER`). File diunggah sebagai `bi_tools_snapshot.db`
-lalu `.sha256`; file >10 MiB memakai upload session. Folder tujuan dibuat
-otomatis.
+Tidak ada database persisten untuk workspace/lineage/report catalog. Daftar
+workspace dan dataset diambil live lewat endpoint member Power BI REST dan
+di-cache di memori proses dengan TTL pendek. Halaman Analisa mengambil daftar
+report pemakai dataset lewat Fabric REST beta
+`GET /v1/workspaces/{workspaceId}/items/{datasetId}/relations/downstream?beta=true`;
+jika panggilan itu gagal, analisa model tetap berjalan dengan cakupan report
+tidak lengkap dan kolom tanpa referensi menjadi **Needs review**.
 
 ## Prasyarat
 
 - Windows + Power BI Desktop (hanya untuk ekstraksi model via XMLA).
 - Python 3.11 dengan `pip install -r requirements.txt`.
 - Path `.pbix` selalu disebut eksplisit (`--report` di CLI/web, `--pbix` di `verify_reference.py`); tidak ada file bawaan. Salin ulang dari project setiap kali report berubah.
-- Untuk aplikasi web: akun Microsoft 365 yang punya akses ke workspace. Untuk program sync: service principal yang terdaftar di Microsoft Entra dengan izin Admin API.
+- Untuk aplikasi web: akun Microsoft 365 yang punya akses ke workspace. Untuk CLI: service principal di environment/`.env` dengan akses ke workspace/Fabric (tanpa Admin API).
 - Untuk screenshot TSD dari Power BI Service: `pip install playwright` lalu `python -m playwright install chromium` (sekali per mesin), akses **Build** ke dataset report, dan role RLS bila dataset memakainya. Di aplikasi terpaket, Chromium diunduh otomatis pada capture pertama (dapat dimatikan), atau manual dengan `bi-tools-cli install-browser`.
 
 ## Antarmuka web lokal
@@ -179,7 +133,7 @@ python -m server --no-browser --port 8800
 - Pekerjaan panjang berjalan di thread server dengan log live (SSE); refresh halaman tidak memutus pekerjaan.
 - Berkas dan folder dipilih lewat penjelajah di halaman (server yang membaca disk lokal), bukan dialog native browser.
 - Preferensi disimpan di `data\settings.json` (fallback `%LOCALAPPDATA%\BI Tools\data`). Saat pertama dijalankan, nilai QSettings 0.3.x dimigrasikan sekali (termasuk `lineage/*` → `auth/*`/`paths/*`); nilai baru tidak ditimpa. Pilihan sesi (workspace/report/dataset/instance) tetap dikosongkan setiap server dimulai.
-- **Generate TSD**, **Analisa Semantic Model**, **Partisi**, **Lineage**, dan **Pengaturan** sudah tersambung penuh — sumber Service/Desktop, cakupan, pemilih `.pbix`/folder, instance Desktop, workspace model + workspace report, dataset/report dari katalog, job dengan log live, kartu output, serta ringkasan halaman/tabel/kolom/measure. **Generate TSD** adalah satu halaman satu tombol: ekstraksi workbook, screenshot, dan render TSD dalam satu job. Halaman **Partisi** membaca inventaris via XMLA dan bisa me-refresh partisi terpilih (jalur tulis dengan konfirmasi).
+- **Generate TSD**, **Analisa Semantic Model**, **Partisi**, **Compare model**, **Table sources**, **Backup and Restore**, dan **Pengaturan** sudah tersambung penuh — sumber Service/Desktop, cakupan, pemilih `.pbix`/folder, instance Desktop, workspace model + workspace report, dataset/report dari katalog, job dengan log live, kartu output, serta ringkasan halaman/tabel/kolom/measure. **Generate TSD** adalah satu halaman satu tombol: ekstraksi workbook, screenshot, dan render TSD dalam satu job. Halaman **Partisi** membaca inventaris via XMLA dan bisa me-refresh partisi terpilih (jalur tulis dengan konfirmasi).
 - **Ekstraksi dari web**:
   - **Service**: pilih **workspace model** dan **workspace report** secara terpisah (boleh berbeda). Workspace model menentukan endpoint XMLA dan daftar Catalog; workspace report menentukan daftar report. Memilih report mengisi nama report otomatis dan memilih Catalog hanya bila dataset report ada di daftar dataset workspace model yang dipilih; report boleh memakai dataset di workspace lain. Combo memakai komponen desain prototype: tombol select-like dengan chevron yang membuka popup berisi kolom pencarian + daftar pilihan (semua `<select>` di halaman ikut di-enhance). Report **PBIR** dan **PBIR-Legacy** (satu `report.json`) sama-sama bisa diekstrak; legacy dinormalisasi otomatis. Report paginated (RDL) ditandai dan tidak diekstrak.
   - **Desktop**: pilih file `.pbix` lewat penjelajah (bukan dialog browser). Jenis sumber dideteksi otomatis; live connection hanya mengekstrak report. Instance Power BI Desktop dipilih otomatis hanya bila tepat satu terbuka; cakupan report saja tidak memerlukan instance.
@@ -196,8 +150,8 @@ python -m server --no-browser --port 8800
   - **Rebuild document** (dulu **Generate TSD only**) merender ulang HTML + sidecar dari workbook yang sudah ada tanpa ekstraksi ulang; pratinjau menampilkan statistik halaman/visual/tabel/measure/TODO (CSP ketat, tanpa JavaScript).
   - **Hapus cache** hanya menghapus folder cache report terpilih; preferensi TSD tersimpan, pilihan report dan nama dokumen berlaku per sesi.
 - **Analisa Semantic Model dari web**:
-  - Pilih workspace (katalog) dan semantic model (daftar dataset workspace lewat REST). Analisa **tidak** berjalan otomatis: tekan **Analyze now** di panel hasil atau **Analysis** di kanan atas. Tidak ada snapshot lama yang dimuat dari database. Checkbox **Include report usage (pages, visuals, filters)** (default aktif) mengatur apakah definisi report ikut diunduh; mematikannya membuat analisa ±6 detik dan kolom/measure tanpa referensi menjadi **Perlu dicek**. Mengubah checkbox setelah ada hasil hanya memunculkan pengingat untuk menjalankan analisa lagi.
-  - Hasil disimpan hanya di **sesi in-memory** server (satu koneksi SQLite per dataset). `data\bi_tools.db` tidak lagi menerima tabel `usage_*` dari halaman ini, sehingga tidak ada data basi; setelah server di-restart, detail report dan ekspor meminta analisa ulang.
+  - Pilih workspace dan semantic model (keduanya dimuat live lewat REST). Analisa **tidak** berjalan otomatis: tekan **Analyze now** di panel hasil atau **Analysis** di kanan atas. Tidak ada snapshot lama yang dimuat dari database. Checkbox **Include report usage (pages, visuals, filters)** (default aktif) mengatur apakah definisi report ikut diunduh; mematikannya membuat analisa ±6 detik dan kolom/measure tanpa referensi menjadi **Perlu dicek**. Mengubah checkbox setelah ada hasil hanya memunculkan pengingat untuk menjalankan analisa lagi.
+  - Hasil disimpan hanya di **sesi in-memory** server (satu koneksi SQLite `:memory:` per dataset, LRU 3). Tidak ada file database yang ditulis; setelah server di-restart, detail report dan ekspor meminta analisa ulang. Report usage diambil dari Fabric REST beta `relations/downstream`.
   - **Analisa** mengukur ukuran kolom (data + hierarki + dictionary) dan memindai pemakaian report; **Hentikan** mengirim pembatalan dan menyimpan hasil parsial dengan cakupan belum lengkap.
   - Kartu ringkasan menampilkan ukuran dataset, jumlah kolom/measure, kolom/measure tidak dipakai beserta ukuran, serta report/halaman/visual dan cakupan report. Sepuluh tab: **Semua hasil**, **Tables**, **Relationships**, **Roles**, **Report results**, **DAX expressions**, **M queries**, **Unloaded M queries**, **Health**, dan **Best practice**.
   - **Semua hasil** adalah daftar datar kolom + measure + measure level report + hierarchy eksplisit. Measure level report (PBIR `reportExtensions.json`) tampil dengan Type **Measure**, Table **Report level measures**, Source nama report, Size `0 B`, Status `Used`/`Unused`, dan `Uses` dari visual/filter report; baris membawa `report_id` sehingga nama yang sama di dua report tidak tertukar, dan menu konteksnya memuat **View DAX expression**, **Report measure details**, serta **View lineage**/**View lineage graph** (preview nilai tidak tersedia karena measure tidak ada di model). Baris ini juga ditulis di ekspor Result dan DAX expressions (`Source_type` **Report**). Hierarchy tampil dengan Type **Hierarchy**, Size `0 B`, dan `Uses` = jumlah visual/filter level-nya; level auto date/time tetap dihitung pada kolom basis. Baris measure tidak menampilkan ekspresi DAX (sudah ada di tab **DAX expressions**), sedangkan calculated column tetap menampilkannya. Tiap baris dapat dibuka menjadi kelompok pemakaian (urutan mengikuti reference export template): **Used in visuals**, **Used in artifacts**, **Indirect references**, **Used in visual level filters**, **Used in page level filters**, **Used in report level filters**, **Used in relationships**, **Used in row/object level security**, **Used in Power Query**, **Used as default label**, **Used in calculated tables**, **Used in hierarchy**, **Used as key column**, **Used in column sorting**, dan **Used in field parameters**. Kolom **Uses** = pemakaian report + rujukan model langsung (relationship, RLS, key column, measure, dll; langkah M tabel sendiri dan sort visual tidak dihitung). Referensi Power Query yang dipakai objek lain ikut dihitung: query passthrough tabel lain dan incremental refresh. Rujukan transitif dihitung terpisah (`Direct references`/`Transitive references` di ekspor). Kelompok kosong tidak muncul. Tidak ada sub-header per grup; header utama 11 kolom dipakai untuk semua nilai baris anak.
@@ -228,11 +182,7 @@ python -m server --no-browser --port 8800
   - Konfirmasi memerlukan centang dan mengetik **PROCESS**. Setelah TMSL dikirim, perintah tidak bisa dibatalkan dari aplikasi; hasilnya dibaca ulang dan pesan mengarahkan ke Refresh history (**Via XMLA Endpoint**). Tidak ada perubahan metadata/query/policy. Sebelum dikirim (dan pada operasi baca seperti inventaris/DMV/Compare), **Stop** menghentikan proses anak tanpa menunggu timeout.
   - Operasi baca (inventaris TOM, row count DMV, snapshot Compare) dapat dihentikan dengan **Stop**; proses anak ditutup dan job selesai sebagai cancelled. Worker interaktif akun 365 yang di-cache tetap dipertahankan agar sesi login MSOLAP tidak hilang; cache worker dibatasi LRU 4 proses per jenis.
 - **Bahasa antarmuka**: Inggris (bawaan) atau Indonesia, dipilih di **Pengaturan → Tampilan → Language**. Pilihan disimpan di preferensi server dan diterapkan tanpa reload; angka mengikuti locale. Sort dengan klik header tersedia di tab datar (Semua hasil, Relationships, Report results, DAX expressions, M queries, Health); tab Tables mengikuti urutan model. Kolom mockup yang tidak punya sumber data (views) ditampilkan `-`; tema, skor praktik, visual rusak, dan auto-create relationship sudah diisi dari data analisa. Halaman **Analisa** tetap read-only; **Partisi** adalah satu-satunya jalur tulis ke model.
-- **Lineage dari web**:
-  - Cari item (kata kunci, workspace, tipe) dari `data\bi_tools.db`. Pencarian hanya menampilkan daftar; klik hasil untuk menjadikannya akar (tidak ada auto-buka hasil pertama). Database belum ada → pencarian dinonaktifkan dan diarahkan ke **Sinkronisasi data** di Pengaturan.
-  - Kanvas dua arah: upstream di kiri, root di tengah, downstream di kanan, dengan panah tipe relasi, node berwarna per tipe (band + ikon), serta **zoom −/+/Fit** dan **drag untuk menggeser** (seperti grafik Relationships). Klik node memilih node itu, menampilkan detail, dan menyorot tetangga langsung beserta edge-nya; node lain tidak ikut menyala. Tombol **Upstream/Downstream** meredupkan sisi lain; **Kedalaman** 1–15; klik dua kali node menjadikannya akar, dan tombol **Jadikan akar** tersedia di panel detail. Tautan **Buka report** tersedia untuk node Report.
-  - **Export CSV** menulis `Lineage_<nama>.csv` ke `outputs\` (UTF-8 BOM, header Inggris) dan membuka filenya. Tombol **SVG**/**PNG** mengekspor kanvas yang sedang tampil ke `Lineage_<nama>.svg`/`.png` (PNG maksimal 8000 px sisi terpanjang). Tidak ada scan dari tab ini; scan tetap dijalankan dari Pengaturan.
-  - Filter **Node type** di toolbar kanvas menyembunyikan node/edge tipe lain tanpa menghitung ulang posisi; indikator `x / y` menunjukkan jumlah node yang tampil. Ekspor gambar mengikuti filter, sedangkan CSV tetap memuat seluruh lineage.
+- **Lineage**: halaman Lineage SQLite sudah dihapus pada migrasi arsitektur ini. Lineage kolom/measure tetap tersedia di dialog Analisa (dibangun dari sesi analisa).
 
 ## API yang dipakai
 
@@ -251,20 +201,7 @@ Semua HTTP keluar lewat `core\api\transport.py` (token Bearer, retry `429`/`5xx`
 | POST | `workspaces/{workspaceId}/reports/{reportId}/getDefinition` | Definisi PBIR report |
 | GET | `operations/{operationId}` | Polling LRO (`202` + `Location`) |
 | GET | `operations/{operationId}/result` | Hasil operasi bila tidak ada di body status |
-
-### Power BI Admin REST (`api.powerbi.com/v1.0/myorg`)
-
-Hanya dipakai **program sync** dengan service principal (Fabric administrator);
-aplikasi interaktif tidak memanggil endpoint ini.
-
-| Method | Endpoint | Kegunaan |
-|---|---|---|
-| GET | `admin/reports?$filter=datasetId eq '<guid>'&$top=&$skip=` | Report pemakai dataset (lintas workspace) |
-| GET | `admin/groups?$top=&$skip=` | Sinkronisasi katalog workspace |
-| GET | `admin/workspaces/modified?modifiedSince=&excludePersonalWorkspaces=` | Workspace yang berubah |
-| POST | `admin/workspaces/getInfo` | Scanner API (batch 100 workspace) |
-| GET | `admin/workspaces/scanStatus/{scanId}` | Status scan |
-| GET | `admin/workspaces/scanResult/{scanId}` | Hasil scan |
+| GET | `workspaces/{workspaceId}/items/{datasetId}/relations/downstream?beta=true` | Daftar report downstream langsung (Analisa) |
 
 ### Power BI Member REST
 
@@ -299,23 +236,19 @@ aplikasi interaktif tidak memanggil endpoint ini.
 | `/api/analysis` | POST | `lineage/export`, `lineage/image`, `dependencies/export`, `preview`, `raw-metadata`, `run`, `preferences`, `export` |
 | `/api/table-sources` | GET | `state`, `workspaces/{id}/datasets` |
 | `/api/table-sources` | POST | `run`, `export` |
-| `/api/catalog` | GET | `status` |
-| `/api/catalog` | POST | `sync`, `scan` |
 | `/api/compare` | GET | `state`, `item` (detail + diff lazy satu item) |
 | `/api/compare` | POST | `run`, `export`, `script` |
 | `/api/files` | GET | `browse`, `outputs` |
 | `/api/files` | POST | `open` |
 | `/api/jobs` | GET | ``, `{id}`, `{id}/stream` |
 | `/api/jobs` | POST | `{id}/cancel` |
-| `/api/lineage` | GET | `state`, `search`, `node/{id}` |
-| `/api/lineage` | POST | `export`, `image` |
 | `/api/metadata` | GET | `instances`, `pbix`, `workspaces`, `workspaces/{id}/contents` |
 | `/api/metadata` | POST | `run` |
 | `/api/partitions` | GET | `state`, `workspaces/{id}/datasets` |
 | `/api/partitions` | POST | `inventory`, `refresh` |
 | `/api/settings` | GET | `` |
-| `/api/settings` | PUT | `credentials`, `rls`, `paths`, `catalog`, `ui`, `extraction`, `tenant`, `shared-db` |
-| `/api/settings` | POST | `test-token`, `sign-in`, `sign-out`, `snapshot/download` |
+| `/api/settings` | PUT | `rls`, `ui`, `extraction`, `tenant` |
+| `/api/settings` | POST | `sign-in`, `sign-out` |
 | `/api/system` | GET | `state`, `update` |
 | `/api/system` | POST | `shutdown` |
 | `/api/health` | GET | health check |
@@ -326,17 +259,6 @@ aplikasi interaktif tidak memanggil endpoint ini.
 Semua endpoint lokal memakai token sesi cookie (`HttpOnly`, `SameSite=Strict`) dan validasi `Host`/`Origin`; tidak ada `DELETE` dan tidak ada CORS.
 
 ## Perintah baris
-
-Program sync database bersama (service principal, Admin API):
-
-```powershell
-python sync_main.py --database data\bi_tools_sync.db `
-  --snapshot-out "D:\Share\bi_tools_snapshot.db" --mode admin --full
-
-# Upload langsung ke SharePoint (Graph app-only):
-python -m sync run --full --upload --sharepoint-host contoso.sharepoint.com `
-  --sharepoint-site /teams/Data --sharepoint-library Documents --sharepoint-folder "Apps/BI Tools"
-```
 
 Report (tidak butuh Power BI Desktop terbuka):
 
@@ -385,7 +307,7 @@ python analyze_semantic_model.py --workspace-id <ws> --dataset-id <ds> --refresh
 python analyze_semantic_model.py --workspace-id <ws> --dataset-id <ds> --refresh --scan-workers 4
 ```
 
-Nama workspace/dataset diambil dari katalog SQLite (`data\bi_tools.db`); `--workspace-name`/`--dataset-name` hanya perlu bila katalog belum pernah disinkronkan. Daftar report lintas workspace dibaca dari `report_catalog` di katalog tersebut (bukan Admin API), jadi arahkan `--database` ke snapshot hasil sync bila ingin cakupan penuh. Hasil ditulis ke `Analisa_Semantic_Model_<nama>_<id8>.xlsx` (`--out` untuk path lain).
+Nama workspace/dataset di-resolve live dari Power BI REST; `--workspace-name`/`--dataset-name` hanya perlu bila identitas CLI tidak dapat membaca daftar workspace. Daftar report pemakai dataset dibaca lewat Fabric REST beta `relations/downstream` (hanya report downstream langsung). Tidak ada opsi `--db`; hasil cache hanya di SQLite `:memory:` selama proses berjalan. Hasil ditulis ke `Analisa_Semantic_Model_<nama>_<id8>.xlsx` (`--out` untuk path lain).
 
 Peta tabel Power BI ke tabel sumber M untuk satu atau banyak model:
 
@@ -506,44 +428,17 @@ python extract_tsd.py --screenshots --workspace-id <ws> --report-id <id> --no-au
 - Perkiraan ukuran HTML: skala 1 sekitar 4 MB untuk report contoh (10 page + 137 visual), skala 2 sekitar 17 MB.
 - Token embed dan client secret hanya ada di memori proses; tidak ditulis ke cache, sidecar, log, atau HTML.
 
-## Lineage Power BI Service
+## Kredensial CLI
 
-Database `data\bi_tools.db` menyimpan workspace, report, semantic model, dataflow, dashboard, dan datasource beserta relasi `contains`, `feeds`, `uses_dataset`, dan `pinned_to`. Scan bersifat read-only terhadap Power BI (hanya REST API) dan menulis ke SQLite lokal.
-
-### Kredensial
-
-CLI membaca `TENANT_ID`, `CLIENT_ID`, dan `CLIENT_SECRET` dari environment. Variabel yang sudah di-set di shell diprioritaskan; file `.env` di folder tooling dipakai sebagai fallback. Contoh:
+CLI membaca `TENANT_ID`, `CLIENT_ID`, dan `CLIENT_SECRET` dari environment.
+Variabel yang sudah di-set di shell diprioritaskan; file `.env` di folder tooling
+dipakai sebagai fallback. Service principal hanya memerlukan akses workspace
+(member REST/XMLA/Fabric), bukan Admin API.
 
 ```powershell
 Copy-Item .env.example .env
 notepad .env
 ```
-
-Service principal perlu akses ke workspace yang akan dipindai. Untuk mode admin, aktifkan **Allow service principals to use read-only admin APIs** dan tambahkan service principal ke security group pada pengaturan Admin API tenant.
-
-```powershell
-python -m sync run --full                        # katalog + lineage + report + snapshot
-python -m sync workspaces --mode admin           # daftar workspace ke SQLite (1-2 request)
-python -m sync lineage --mode admin --full       # Scanner API admin
-python -m sync lineage --mode member             # hanya workspace yang dapat diakses
-python -m sync lineage --include-personal        # sertakan My Workspace (personal)
-python -m sync --env-file .env                   # kredensial dari file lain
-python extract_lineage.py --stats
-python extract_lineage.py --search "Contoh" --workspace "Contoh" --type Report
-python extract_lineage.py --impact <node-id>        # item yang memakai node ini (downstream)
-python extract_lineage.py --upstream <node-id>      # sumber data node ini (upstream)
-python extract_lineage.py --check                   # diagnostik edge dan riwayat scan
-python extract_lineage.py --impact <node-id> --export-csv Lineage.csv
-```
-
-- Scan admin memakai `admin/workspaces/modified` + Scanner API `getInfo`/`scanStatus`/`scanResult` dengan batch 100 workspace; mode member memakai endpoint `groups` dengan batch 20 workspace.
-- Respons `429` diulang maksimal 8 kali mengikuti header `Retry-After`.
-- Scan incremental admin hanya memindai workspace yang berubah sejak scan sukses terakhir. Mode member selalu memindai seluruh workspace yang dapat diakses.
-- Default scan **tidak** menyertakan My Workspace (personal). Dengan `--include-personal` (opsi program sync), daftar workspace memakai `excludePersonalWorkspaces=false`: report yang berada di My Workspace pengguna ikut muncul sebagai downstream dataset bersama. Opsi ini hanya berjalan di mode admin (service principal tidak menjadi anggota My Workspace siapa pun) dan aktivasi pertama memaksa full scan karena watermark lama tidak memuat personal. Full scan pertama jauh lebih lama (tenant contoh: 866 menjadi 9.337 workspace) dan menambah isi database; nama personal workspace memuat email pemilik.
-- Mode incremental memakai watermark dari scan sukses terakhir, tetapi dibatasi ke jendela API (29 hari s.d. 31 menit ke belakang); watermark terlalu baru/terlalu lama tidak dikirim mentah-mentah, dan timestamp rusak memicu full scan.
-- `--search`, `--impact`, `--upstream`, `--stats`, dan `--check` memakai database read-only. Tambahkan `--json` untuk hasil mesin, atau `--export-csv` pada `--impact`/`--upstream`.
-- Item yang hilang dari scan berikutnya ditandai nonaktif (`is_active=0`) dan tidak muncul lagi di pencarian; riwayat scan tetap tersimpan di tabel `scan_run`.
-- `--check` menampilkan edge per tipe, contoh ID node yang tidak ada di tabel `nodes`, jumlah sumber feed tanpa metadata, dan 10 scan terakhir.
 
 ### Aturan pemilihan instance Power BI Desktop
 
@@ -595,7 +490,7 @@ Halaman **Table sources** (sidebar setelah Model analysis) memetakan tabel Power
   bi-tools-cli table-sources --workspace-id <ws> --dataset-id <ds1> --dataset-id <ds2> --out outputs\mapping.xlsx
   bi-tools-cli table-sources --workspace-id <ws> --all-datasets --json
   ```
-  Opsi: `--workspace-name`/`--dataset-name` (bila katalog SQLite belum memuat nama), `--db`, `--env-file`, `--out`, `--json`. `--all-datasets` memakai REST member (`datasets_in_group`) dan dibatasi 100 model. Exit code `0` sukses, `1` jika ada model gagal (workbook parsial tetap ditulis bila ada baris), `2` untuk input/kredensial error.
+  Opsi: `--workspace-name`/`--dataset-name` (bila live lookup tidak dapat dipakai), `--env-file`, `--out`, `--json`. `--all-datasets` memakai REST member (`datasets_in_group`) dan dibatasi 100 model. Exit code `0` sukses, `1` jika ada model gagal (workbook parsial tetap ditulis bila ada baris), `2` untuk input/kredensial error.
 
 ## Analisa Semantic Model
 
@@ -622,14 +517,14 @@ Dataset harus berada di kapasitas Premium/PPU/Fabric dengan **XMLA Read**; tanpa
 
 Pemakaian dibaca dari definisi report, **bukan** dari nama field saja:
 
-1. **Daftar report** — `GET admin/reports?$filter=datasetId eq '<id>'` (lintas workspace, 1 request). Bila service principal bukan Fabric administrator, fallback ke `reports_in_group` + hasil scan lineage di `data\bi_tools.db`. Report di **My Workspace** (`PersonalGroup`) dilewati secara default karena service principal tidak dapat mengaksesnya; centang **Sertakan report My Workspace (personal)** atau `--include-personal` untuk memaksa. Report dari fitur **Power BI App** (nama berawalan `[App]`) selalu dilewati karena salinan report sumbernya sudah ada di daftar.
+1. **Daftar report** — `GET workspaces/{workspaceId}/items/{datasetId}/relations/downstream?beta=true` (Fabric REST beta). Hanya report downstream langsung yang dikembalikan API untuk akun yang login; `PaginatedReport` ditandai RDL dan dilewati saat scan. Jika panggilan gagal, analisa model tetap berjalan dengan `coverage_complete=False` dan kolom/measure tanpa referensi model menjadi **Needs review**. Checkbox **Include reports from other workspaces** memfilter hasil ke workspace model bila dimatikan.
 2. **Definisi report** — Fabric `getDefinition`, hanya untuk report baru/berubah. Polling LRO dipangkas (`poll_wait=1`) karena operasi selesai ±1 detik walaupun `Retry-After` 20 detik.
 3. **Dua format didukung**: PBIR (`definition/pages/.../visual.json`) dan **PBIR-Legacy** (`report.json`, `singleVisual.prototypeQuery` + `projections`). Keduanya bisa diekstrak: legacy dinormalisasi ke folder PBIR oleh `core\legacy_report.py` sebelum workbook/TSD dibuat. REST memberi label `PBIRLegacy`; label itu dinormalkan ke `PBIR-Legacy` agar gate format tidak melewatinya. Report RDL/paginated dilewati dan dihitung di kolom cakupan.
 4. **Jenis pemakaian** yang dicatat: field visual, filter report/halaman/visual, filter query visual, sort, conditional formatting (`objects`/`vcObjects`/`visualContainerObjects`), dan visual calculation (termasuk kolom model yang dirujuk ekspresinya).
 5. **Pemakaian di dalam model** dihitung tanpa request tambahan: measure (langsung & berantai), calculated column/table, relationship, sort by, hierarchy/level, RLS (table/column permission), calculation item, KPI, calculated table column, dan langkah M yang menyebut kolom.
 6. **Measure** mendapat baris sendiri. Pemakaiannya dihitung dari proyeksi/filter/sort/format visual, ditambah graf measure -> measure (measure yang dipakai measure lain yang dipakai report dianggap **dipakai tidak langsung**). Calculation item, KPI, dan calculated table (termasuk field parameter) yang merujuk measure membuat measure berstatus **Wajib dipertahankan**. Baris legacy `Field`/`Arithmetic` yang memuat nama measure ikut dicocokkan.
 
-Hasil web **tidak ditulis ke `data\bi_tools.db`**. Halaman Analisa memakai satu koneksi SQLite **in-memory per dataset** selama proses server berjalan, memakai skema yang sama (`usage_report`, `usage_field`, `usage_column`, `usage_measure`, `usage_m_query`, `usage_model_ref`, `usage_unresolved`, `usage_scan_run`). Konsekuensinya:
+Hasil web **tidak ditulis ke file database apa pun**. Halaman Analisa memakai satu koneksi SQLite **in-memory per dataset** selama proses server berjalan, memakai skema yang sama (`usage_report`, `usage_field`, `usage_column`, `usage_measure`, `usage_m_query`, `usage_model_ref`, `usage_unresolved`, `usage_scan_run`). Konsekuensinya:
 
 - Memilih semantic model hanya menyiapkan analisa; job berjalan setelah **Analyze now** atau **Analysis** diklik (tanpa memuat snapshot lama dari disk). Hasil sebelumnya hanya dipakai sebagai cache definisi report di sesi yang sama.
 - Analisa ulang hanya mengunduh definisi report yang `modifiedDateTime`-nya berubah, jadi run kedua dalam sesi yang sama kembali ±6 detik untuk XMLA.
@@ -896,7 +791,7 @@ Workflow `.github\workflows\web-smoke.yml` menjalankan uji yang sama saat `web\`
 - Sesi web selalu mulai bersih: pilihan workspace/report Service, workspace/report TSD, workspace/dataset Analisa, dan instance Desktop dikosongkan tiap aplikasi dibuka. Kredensial, RLS, path database, cakupan ekstraksi, filter/sort, tab aktif, dan opsi render TSD tetap tersimpan.
 - Untuk paket executable: `templates\tsd.template.html` dan `libs\` harus berada di samping exe (diatur `packaging\bi_tools.spec`); `outputs\` dan `data\` dibuat saat runtime, jangan di-bundle. Lihat [Paket dan rilis](#paket-dan-rilis).
 - `Report_Metadata.xlsx` dan `Semantic_Model_Metadata.xlsx` adalah file biner hasil generate; setiap regenerasi menghasilkan diff biner.
-- `data\bi_tools.db`, `outputs\`, file `*.db` lain, dan `.env` di-ignore git. Jangan meng-commit database lineage atau secret.
+- `outputs\`, file `*.db` lain, dan `.env` di-ignore git. Jangan meng-commit database atau secret.
 - Credential web disimpan di `data\settings.json` (dulu QSettings `HKCU\Software\BITools\Metadata`, kunci `auth/*`) sebagai teks biasa; CLI memakai environment/`.env`. Aplikasi tidak pernah menulis kredensial ke database lineage. Kunci lama `lineage/*` dan `paths/*` dimigrasi sekali oleh `server\settings_store.SettingsStore` saat server pertama kali membaca preferensi. Setelan dari organisasi lama (`2W-Dragon`/`BI Tools`) disalin sekali ke organisasi baru (`settings/org_migrated_v2`) tanpa menimpa nilai yang sudah ada; setelah migrasi terverifikasi, kunci lama boleh dihapus manual:
   ```powershell
   Remove-Item 'HKCU:\Software\2W-Dragon' -Recurse

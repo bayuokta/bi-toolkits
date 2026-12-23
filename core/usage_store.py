@@ -1,8 +1,7 @@
-"""Tabel SQLite untuk analisa pemakaian kolom + ukuran semantic model.
+"""Tabel SQLite in-memory untuk analisa pemakaian kolom + ukuran model.
 
-Memakai database yang sama dengan lineage (``data\\bi_tools.db``) tetapi tabel
-sendiri, mengikuti pola tabel ``workspace``: katalog lineage dan analisa kolom
-tidak saling menonaktifkan item.
+Skema ini hanya hidup di koneksi ``:memory:`` milik sesi analisa; tidak ada
+file database yang ditulis ke disk.
 
 Isi:
 
@@ -55,7 +54,7 @@ CREATE TABLE IF NOT EXISTS usage_scan_run (
 );
 CREATE TABLE IF NOT EXISTS usage_report (
   report_id TEXT PRIMARY KEY,
-  workspace_id TEXT, dataset_id TEXT, name TEXT,
+  workspace_id TEXT, workspace_name TEXT, dataset_id TEXT, name TEXT,
   report_format TEXT, modified_at TEXT, scanned_at TEXT,
   status TEXT, message TEXT,
   page_count INTEGER DEFAULT 0, visual_count INTEGER DEFAULT 0,
@@ -199,6 +198,7 @@ MIGRATIONS = {
         "depth": "INTEGER DEFAULT 1",
     },
     "usage_report": {
+        "workspace_name": "TEXT",
         "theme": "TEXT",
         "container_count": "INTEGER DEFAULT 0",
         "practice_score": "INTEGER DEFAULT 0",
@@ -297,6 +297,22 @@ def initialize(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def connect_memory() -> sqlite3.Connection:
+    """Buka SQLite in-memory untuk sesi analisa (tidak pernah menulis file)."""
+    conn = sqlite3.connect(":memory:", check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    initialize(conn)
+    return conn
+
+
+def close_quietly(conn: Any) -> None:
+    """Tutup koneksi tanpa melempar error (dipakai sesi/CLI)."""
+    try:
+        conn.close()
+    except Exception:  # noqa: BLE001 - penutupan best-effort
+        pass
+
+
 # ---------------------------------------------------------------------------
 # Report & field usage
 # ---------------------------------------------------------------------------
@@ -321,6 +337,7 @@ def save_report(
     usage: ReportUsage | None = None,
     message: str = "",
     theme: str = "",
+    workspace_name: str = "",
 ) -> None:
     """Simpan status satu report beserta baris pemakaiannya (replace)."""
     page_count = int(usage.pages) if usage else 0
@@ -338,14 +355,17 @@ def save_report(
     conn.execute(
         """
         INSERT INTO usage_report (
-          report_id, workspace_id, dataset_id, name, report_format, modified_at,
+          report_id, workspace_id, workspace_name, dataset_id, name,
+          report_format, modified_at,
           scanned_at, status, message, page_count, visual_count, container_count,
           field_count, unresolved_count, theme, practice_score, practice_label,
           practice_passed, practice_total, practice_failed, practice_rules,
           custom_visuals, is_active
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
         ON CONFLICT(report_id) DO UPDATE SET
-          workspace_id=excluded.workspace_id, dataset_id=excluded.dataset_id,
+          workspace_id=excluded.workspace_id,
+          workspace_name=excluded.workspace_name,
+          dataset_id=excluded.dataset_id,
           name=excluded.name, report_format=excluded.report_format,
           modified_at=excluded.modified_at, scanned_at=excluded.scanned_at,
           status=excluded.status, message=excluded.message,
@@ -366,6 +386,7 @@ def save_report(
         (
             report_id,
             workspace_id,
+            workspace_name,
             dataset_id,
             name,
             report_format,

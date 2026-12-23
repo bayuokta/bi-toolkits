@@ -228,15 +228,6 @@ def run(
 
         store = SettingsStore(settings_path)
         store.reset_session()
-        if store.shared_db_source():
-            from .shared_db import ensure_local_snapshot
-
-            result = ensure_local_snapshot(store)
-            if result.get("reason") == "failed":
-                print(
-                    "Shared database snapshot could not be loaded: "
-                    f"{result.get('error')}"
-                )
         chosen = choose_port(int(port) if port else DEFAULT_PORT)
         token = new_token()
         hosts, origins = allowed_for(chosen)

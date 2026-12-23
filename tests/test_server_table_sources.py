@@ -65,11 +65,7 @@ class TableSourcesPresenterTests(unittest.TestCase):
         self.store = SettingsStore(
             self.root / "settings.json", registry_reader=lambda: {}
         )
-        self.store.set_shared_db_local(
-            str(self.root / "shared" / "bi_tools.db")
-        )
         use_user(self.store)
-        self.store.set_lineage_db(self.root / "katalog.db")
         self.addCleanup(presenter.reset)
 
     def test_run_table_sources_job_maps_rows(self) -> None:
@@ -245,11 +241,7 @@ class TableSourcesEndpointTests(unittest.TestCase):
         self.store = SettingsStore(
             self.root / "settings.json", registry_reader=lambda: {}
         )
-        self.store.set_shared_db_local(
-            str(self.root / "shared" / "bi_tools.db")
-        )
         use_user(self.store)
-        self.store.set_lineage_db(self.root / "katalog.db")
         self.app = create_app(settings_store=self.store, web_root=web)
         self.client = TestClient(self.app)
         self.addCleanup(presenter.reset)

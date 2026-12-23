@@ -1,8 +1,9 @@
 """Presenter Analisa Semantic Model untuk web.
 
-Alurnya: daftar workspace dari katalog, daftar dataset per workspace, analisa
-via ``usage_service.analyze_dataset``, lalu hasil disimpan di sesi SQLite
-in-memory (tidak ditulis ke database) agar halaman selalu memakai data baru.
+Alurnya: daftar workspace live dari Power BI REST, daftar dataset per
+workspace, analisa via ``usage_service.analyze_dataset``, lalu hasil disimpan
+di sesi SQLite in-memory (tidak ditulis ke file) agar halaman selalu memakai
+data baru selama server hidup.
 
 Modul ini menjaga orkestrasi job/state; sesi, serialisasi, detail, dan ekspor
 tinggal di modul ``analysis_*`` dan di-re-export di sini untuk kompatibilitas.
@@ -26,14 +27,13 @@ from core.fabric_api import (
     ReportDefinition,
     ServiceReportRef,
 )
-from core.lineage_store import close_quietly, connect, workspace_by_id
 from core.requests import AnalysisRequest
-from core.usage_service import analyze_dataset, resolve_names
+from core.usage_service import analyze_dataset
 from core.usage_store import report_detail
+from core.workspace_directory import resolve_names
 
 from .. import settings as keys
 from ..settings_store import SettingsStore
-from ..shared_db import active_database_path
 from . import metadata as metadata_presenter
 from .service_picker import workspace_picklist
 from .analysis_sessions import (
@@ -121,7 +121,6 @@ def analysis_settings(store: SettingsStore) -> dict[str, Any]:
         "include_other_workspaces": store.get_bool(
             keys.SETTINGS_ANALYSIS_OTHER_WS_KEY, True
         ),
-        "include_personal": store.get_bool(keys.SETTINGS_ANALYSIS_PERSONAL_KEY, False),
         "include_reports": store.get_bool(
             keys.SETTINGS_ANALYSIS_REPORTS_KEY, True
         ),
@@ -149,9 +148,6 @@ def save_preferences(store: SettingsStore, payload: Mapping[str, Any]) -> dict[s
                     "include_other_workspaces", current["include_other_workspaces"]
                 )
             ),
-            keys.SETTINGS_ANALYSIS_PERSONAL_KEY: bool(
-                payload.get("include_personal", current["include_personal"])
-            ),
             keys.SETTINGS_ANALYSIS_REPORTS_KEY: bool(
                 payload.get("include_reports", current["include_reports"])
             ),
@@ -165,10 +161,8 @@ def save_preferences(store: SettingsStore, payload: Mapping[str, Any]) -> dict[s
 
 
 def build_state(store: SettingsStore) -> dict[str, Any]:
-    database = active_database_path(store)
-    options, _duplicates, hint = workspace_picklist(str(database))
+    options, _duplicates, hint = workspace_picklist(store)
     return {
-        "database": str(database),
         "hint": hint,
         "workspaces": [
             {
@@ -202,32 +196,7 @@ def snapshot_payload(store: SettingsStore, dataset_id: str) -> dict[str, Any]:
         result = _session_snapshot(session, dataset)
     if result is None:
         return {"result": None}
-    return {"result": serialize_result(result, _report_workspace_names(store, result))}
-
-
-def _report_workspace_names(store: SettingsStore, result: Any) -> dict[str, str]:
-    """Nama workspace untuk report lintas workspace, dibaca dari katalog lokal."""
-    ids = {
-        str(item.get("workspace_id") or "")
-        for item in getattr(result, "reports", []) or []
-        if isinstance(item, Mapping)
-    }
-    ids.discard("")
-    if not ids:
-        return {}
-    database = active_database_path(store)
-    if not Path(database).exists():
-        return {}
-    names: dict[str, str] = {}
-    conn = connect(database)
-    try:
-        for workspace_id in ids:
-            row = workspace_by_id(conn, workspace_id)
-            if row:
-                names[workspace_id] = str(row.get("name") or "")
-    finally:
-        close_quietly(conn)
-    return names
+    return {"result": serialize_result(result)}
 
 def report_detail_payload(
     store: SettingsStore, dataset_id: str, report_id: str
@@ -240,7 +209,7 @@ def report_detail_payload(
     if session is None:
         raise ExtractionError(
             "No analysis results in this session yet. Run the analysis first "
-            "(results are not saved to the database)."
+            "(results are kept in this server session only and are lost on restart)."
         )
     with session.lock:
         return report_detail(session.conn, dataset, report)
@@ -430,14 +399,14 @@ def lineage_payload(
     if session is None:
         raise ExtractionError(
             "No analysis results in this session yet. Run the analysis first "
-            "(results are not saved to the database)."
+            "(results are kept in this server session only and are lost on restart)."
         )
     with session.lock:
         result = _session_snapshot(session, dataset)
     if result is None:
         raise ExtractionError(
             "No analysis results for this dataset yet. Run the analysis first "
-            "(results are not saved to the database)."
+            "(results are kept in this server session only and are lost on restart)."
         )
     try:
         if str(kind).strip().lower() == "table":
@@ -473,19 +442,18 @@ def run_job(
         raise ExtractionError("Choose a workspace and semantic model first.")
     principal: Any = store.auth()
     principal.validate()
-    database = active_database_path(store)
-    workspace_name, dataset_name = resolve_names(database, workspace_id, dataset_id)
+    workspace_name, dataset_name = resolve_names(
+        principal, workspace_id, dataset_id
+    )
     include_reports = bool(payload.get("include_reports", True))
     request = AnalysisRequest(
         workspace_id=workspace_id,
         dataset_id=dataset_id,
         workspace_name=workspace_name,
         dataset_name=dataset_name,
-        database=database,
         include_other_workspaces=bool(
             payload.get("include_other_workspaces", True)
         ),
-        include_personal=bool(payload.get("include_personal", False)),
         include_reports=include_reports,
         refresh=bool(payload.get("refresh", False)),
         max_reports=payload.get("max_reports"),
@@ -506,4 +474,4 @@ def run_job(
             should_stop=cancel.is_set,
         )
         session.definitions.clear()
-    return serialize_result(result, _report_workspace_names(store, result))
+    return serialize_result(result)

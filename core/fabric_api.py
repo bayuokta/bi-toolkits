@@ -498,3 +498,23 @@ class FabricReportClient:
             return parse_definition_response(self._json(response, "getDefinition"))
         return parse_definition_response(self._poll_operation(response))
 
+    def get_downstream_relations(
+        self, workspace_id: str, dataset_id: str
+    ) -> dict[str, Any]:
+        """Item yang bergantung langsung pada semantic model (Fabric beta).
+
+        Endpoint: ``GET workspaces/{ws}/items/{dataset}/relations/downstream``
+        dengan query ``beta=true``. Bentuk respons berisi ``items``,
+        ``relations``, dan ``workspaces``.
+        """
+        path = (
+            f"workspaces/{workspace_id}"
+            f"/items/{dataset_id}/relations/downstream"
+        )
+        data = self._transport.json("GET", path, params={"beta": "true"})
+        if not isinstance(data, dict):
+            raise ExtractionError(
+                "The Fabric downstream relations response is not a JSON object."
+            )
+        return data
+

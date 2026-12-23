@@ -1,3 +1,13 @@
+
+> **Perubahan arsitektur 2026-12-23:** versi setelah migrasi ini **tidak lagi**
+> menyimpan database SQLite persisten (lineage/katalog/report catalog/snapshot)
+> dan tidak memakai Admin API, Scanner API, program sync, atau upload SharePoint
+> Graph. Semua workspace/dataset/nama diambil live lewat REST member akun yang
+> login; report usage Analisa memakai Fabric REST beta
+> `relations/downstream`. Satu-satunya SQLite adalah `:memory:` untuk sesi
+> Analisa. Bagian dokumen di bawah yang menyebut database/snapshot/Admin API
+> menggambarkan versi lama (0.15.0). Lihat `docs/ARCHITECTURE_CHANGES.md`.
+
 # Keamanan dan Kepatuhan — BI Tools
 
 | | |

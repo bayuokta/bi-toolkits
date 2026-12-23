@@ -214,20 +214,19 @@ class AnalysisRequestTests(unittest.TestCase):
         payload = request.to_run_kwargs()
 
         self.assertTrue(request.include_other_workspaces)
-        self.assertFalse(request.include_personal)
         self.assertFalse(request.refresh)
         self.assertIsNone(payload["max_reports"])
         self.assertEqual(payload["scan_workers"], 2)
         self.assertNotIn("database", payload)
+        self.assertNotIn("include_personal", payload)
         self.assertEqual(payload["dataset_id"], DATASET)
 
-    def test_output_suffix_and_database(self) -> None:
+    def test_output_suffix_and_options(self) -> None:
         folder = Path(tempfile.mkdtemp())
         request = AnalysisRequest(
             workspace_id=WORKSPACE,
             dataset_id=DATASET,
             output=folder / "hasil",
-            database=folder / "data" / "bi_tools.db",
             include_other_workspaces=False,
             refresh=True,
             max_reports=5,
@@ -235,9 +234,9 @@ class AnalysisRequestTests(unittest.TestCase):
 
         self.assertEqual(request.output.name, "hasil.xlsx")
         payload = request.to_run_kwargs()
-        self.assertEqual(payload["database"], folder / "data" / "bi_tools.db")
+        self.assertNotIn("database", payload)
+        self.assertNotIn("include_personal", payload)
         self.assertFalse(payload["include_other_workspaces"])
-        self.assertFalse(payload["include_personal"])
         self.assertTrue(payload["refresh"])
         self.assertEqual(payload["max_reports"], 5)
 

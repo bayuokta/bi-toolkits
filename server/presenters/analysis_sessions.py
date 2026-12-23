@@ -12,7 +12,7 @@ from collections import OrderedDict
 from typing import Any
 
 from core.errors import ExtractionError
-from core.lineage_store import close_quietly
+from core.usage_store import close_quietly
 from core.usage_store import initialize as initialize_usage
 from core.analysis_snapshot import snapshot_from_connection
 
@@ -79,13 +79,13 @@ def _session_result(dataset_id: str) -> Any:
     if session is None:
         raise ExtractionError(
             "No analysis results in this session yet. Run the analysis first "
-            "(results are not saved to the database)."
+            "(results are kept in this server session only and are lost on restart)."
         )
     with session.lock:
         result = _session_snapshot(session, dataset)
     if result is None:
         raise ExtractionError(
             "No analysis results for this dataset yet. Run the analysis first "
-            "(results are not saved to the database)."
+            "(results are kept in this server session only and are lost on restart)."
         )
     return result

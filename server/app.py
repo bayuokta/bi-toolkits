@@ -17,11 +17,9 @@ from core.version import APP_NAME, __version__
 from .api import (
     analysis,
     backup,
-    catalog,
     compare,
     files,
     jobs,
-    lineage,
     logs,
     metadata,
     partitions,
@@ -73,14 +71,12 @@ def install_client_disconnect_handler(loop: Any) -> None:
 ROUTERS = (
     system.router,
     settings.router,
-    catalog.router,
     backup.router,
     metadata.router,
     tsd.router,
     analysis.router,
     table_sources.router,
     compare.router,
-    lineage.router,
     partitions.router,
     files.router,
     jobs.router,
@@ -123,12 +119,14 @@ def reset_runtime_caches() -> None:
     """Kosongkan state global presenters dan worker saat lifespan."""
     from core.tom_worker_client import stop_workers as stop_tom_workers
     from core.xmla_worker_client import stop_workers as stop_xmla_workers
+    from core.workspace_directory import clear_workspace_cache
 
     from .presenters import analysis, compare, table_sources
 
     analysis.reset_sessions()
     compare.reset()
     table_sources.reset()
+    clear_workspace_cache()
     stop_xmla_workers()
     stop_tom_workers()
 

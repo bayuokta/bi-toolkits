@@ -17,7 +17,6 @@ var actionLoggingInstalled = false;
 
 var hooks = {
   inspectTsd: function () {},
-  loadCatalogStatus: function () {},
   loadSettings: function () {}
 };
 
@@ -333,7 +332,6 @@ function finishJob(options, snapshot) {
     options.onDone(snapshot || {});
   }
   if (!options.silent) {
-    hooks.loadCatalogStatus();
     hooks.loadSettings();
   }
   applyWorkflowPhases();

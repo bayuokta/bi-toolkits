@@ -6,14 +6,15 @@ Alur satu kali analisa:
    (:mod:`core.column_stats`) untuk ukuran per kolom,
 2. susun referensi kolom dari objek model (measure, relasi, hierarchy, sort by,
    RLS, calculation item, KPI, langkah M) tanpa koneksi tambahan,
-3. daftar report pemakai dataset (admin ``$filter=datasetId``; cadangan
-   ``reports_in_group`` dan hasil scan lineage),
+3. daftar report pemakai dataset lewat Fabric REST beta downstream relations
+   (langsung, tanpa Admin API),
 4. unduh ``getDefinition`` hanya untuk report baru/berubah lalu scan
-   (:mod:`core.report_usage`) dan simpan hasilnya (:mod:`core.usage_store`),
+   (:mod:`core.report_usage`) dan simpan hasilnya di SQLite ``:memory:``
+   (:mod:`core.usage_store`),
 5. agregasi per kolom, verdict, dan ekspor XLSX.
 
 Semua I/O jaringan lewat modul yang sudah ada (``core.open_client``,
-``core.FabricReportClient``, ``core.PowerBILineageClient``). Fungsi inti bisa
+``core.FabricReportClient``, ``core.powerbi_rest``). Fungsi inti bisa
 diuji tanpa jaringan dengan menyuntikkan ``stats``, ``reports``, dan
 ``definition_loader``.
 """
@@ -21,9 +22,7 @@ diuji tanpa jaringan dengan menyuntikkan ``stats``, ``reports``, dan
 from __future__ import annotations
 
 import json
-import sqlite3
 import re
-from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 from uuid import uuid4
 
@@ -33,20 +32,15 @@ from .errors import ExtractionError
 from .fabric_api import (
     ReportDefinition,
 )
-from .lineage_store import (
-    DEFAULT_DB,
-    close_quietly,
-    connect,
-    initialize as initialize_lineage,
-)
 from .model import (
     LiveModel,
     read_model_metadata,
 )
 from .usage_store import (
+    close_quietly,
+    connect_memory,
     field_usage,
     initialize,
-    last_run,
     report_measures,
     report_pages as stored_report_pages,
     reports as stored_reports,
@@ -72,6 +66,7 @@ from .analysis_scan import (  # noqa: F401 - re-export pemakai lama
     PERSONAL_WORKSPACE_TYPES,
     SUPPORTED_FORMATS,
     ReportEntry,
+    ReportDiscovery,
     ScanCounters,
     discover_reports,
     normalize_report_format,
@@ -257,20 +252,6 @@ BEST_PRACTICE_RULE_COLUMNS = [
 # ---------------------------------------------------------------------------
 # Entry point jaringan
 # ---------------------------------------------------------------------------
-def prepare_analysis_database(database: Path | str) -> "sqlite3.Connection":
-    """Buka database bersama dan siapkan skema lineage + cache analisa.
-
-    Analisa CLI menulis cache ``usage_*`` ke ``data\\bi_tools.db`` yang sama
-    dengan katalog lineage. Skema lineage ikut dibuat supaya database tidak
-    terlihat "tidak terbaca" oleh halaman Pengaturan/Lineage dan picker
-    workspace sebelum sinkronisasi pertama.
-    """
-    conn = connect(database)
-    initialize_lineage(conn)
-    initialize(conn)
-    return conn
-
-
 def analyze_dataset(
     *,
     workspace_id: str,
@@ -278,9 +259,7 @@ def analyze_dataset(
     dataset_id: str,
     dataset_name: str,
     principal: ServicePrincipal,
-    database: Path | str = DEFAULT_DB,
     include_other_workspaces: bool = True,
-    include_personal: bool = False,
     include_reports: bool = True,
     refresh: bool = False,
     max_reports: int | None = None,
@@ -290,15 +269,14 @@ def analyze_dataset(
     progress: Progress | None = None,
     should_stop: Callable[[], bool] | None = None,
     client_factory: Callable[[], Any] | None = None,
-    reports_provider: Callable[..., tuple[list[ReportEntry], str, list[str]]]
-    | None = None,
+    reports_provider: Callable[..., Any] | None = None,
     definition_loader: Callable[[ReportEntry], ReportDefinition] | None = None,
 ) -> AnalysisResult:
     """Analisa satu semantic model (Service) tanpa mengubah model.
 
-    ``session`` adalah koneksi SQLite in-memory milik pemanggil (web): hasil
-    disimpan di sana selama sesi server dan tidak ditulis ke ``data\\*.db``.
-    Tanpa ``session`` hasil ditulis ke ``database`` seperti sebelumnya (CLI/uji).
+    ``session`` adalah koneksi SQLite in-memory milik pemanggil (web). Bila
+    tidak diberikan, fungsi membuat koneksi ``:memory:`` sementara dan
+    menutupnya setelah selesai; tidak ada file ``.db`` yang ditulis.
     ``include_reports=False`` melewati daftar + unduhan definisi report; verdict
     yang tidak punya referensi model menjadi ``Needs review`` karena cakupan
     report memang tidak lengkap.
@@ -387,19 +365,29 @@ def analyze_dataset(
         f"{sum(dependency_counts.values())}; M queries/parameters: {len(m_rows)}."
     )
 
+    discovery_complete = True
     if include_reports:
         provider = reports_provider or discover_reports
         if provider is discover_reports:
-            entries, method, notes = provider(
+            discovery = provider(
                 principal,
                 dataset_id=dataset_id,
                 workspace_id=workspace_id,
                 include_other_workspaces=include_other_workspaces,
-                database=database,
                 log=log,
             )
         else:
-            entries, method, notes = provider()
+            discovery = provider()
+        if isinstance(discovery, ReportDiscovery):
+            entries = list(discovery.entries)
+            method = discovery.method
+            notes = list(discovery.notes)
+            discovery_complete = bool(discovery.complete)
+        else:
+            # Kompatibilitas provider lama: (entries, method, notes).
+            entries, method, notes = discovery
+            entries = list(entries)
+            notes = list(notes)
     else:
         entries = []
         method = "model"
@@ -407,11 +395,10 @@ def analyze_dataset(
             "Reports are not included: the analysis uses only model metadata, "
             "so columns/measures without model references are 'Needs review'."
         ]
+        discovery_complete = False
         log(notes[0])
 
-    conn = (
-        session if session is not None else prepare_analysis_database(database)
-    )
+    conn = session if session is not None else connect_memory()
     owns_connection = session is None
     try:
         initialize(conn)
@@ -469,7 +456,6 @@ def analyze_dataset(
                     table_names=[table.table for table in stats.tables],
                     refresh=refresh,
                     max_reports=max_reports,
-                    include_personal=include_personal,
                     definition_loader=loader,
                     scan_workers=scan_workers,
                     log=log,
@@ -491,7 +477,7 @@ def analyze_dataset(
             page_rows = stored_report_pages(conn, dataset_id)
             unresolved_rows = stored_unresolved(conn, dataset_id)
             local_measure_rows = report_measures(conn, dataset_id)
-            coverage_complete = counters.complete
+            coverage_complete = counters.complete and discovery_complete
             coverage = coverage_text(counters)
         else:
             counters = ScanCounters()
@@ -730,48 +716,3 @@ def output_file_name(dataset_name: str, dataset_id: str) -> str:
     name = re.sub(r"\s+", " ", name) or "Semantic Model"
     suffix = str(dataset_id or "").replace("-", "")[:8]
     return f"Analisa_Semantic_Model_{name}_{suffix}.xlsx"
-
-
-def resolve_names(
-    database: Path | str,
-    workspace_id: str,
-    dataset_id: str,
-) -> tuple[str, str]:
-    """Nama workspace + dataset dari katalog SQLite (untuk endpoint XMLA/catalog)."""
-    from .lineage_service import node_detail, workspace_detail
-
-    workspace = workspace_detail(database, workspace_id)
-    dataset = node_detail(database, dataset_id)
-    workspace_name = workspace.name if workspace else ""
-    dataset_name = str((dataset or {}).get("name") or "")
-    missing = [
-        label
-        for label, value in (
-            ("workspace name", workspace_name),
-            ("semantic model name", dataset_name),
-        )
-        if not value
-    ]
-    if missing:
-        raise ExtractionError(
-            "Cannot determine "
-            + " and ".join(missing)
-            + " from the catalog. Run Data sync in Settings "
-            "(or run a lineage scan), then try again."
-        )
-    return workspace_name, dataset_name
-
-
-def last_analysis_run(
-    database: Path | str, dataset_id: str
-) -> dict[str, Any] | None:
-    """Riwayat analisa terakhir untuk satu dataset (read-only ringan)."""
-    path = Path(database).expanduser()
-    if not path.exists():
-        return None
-    conn = connect(path)
-    try:
-        initialize(conn)
-        return last_run(conn, dataset_id)
-    finally:
-        close_quietly(conn)

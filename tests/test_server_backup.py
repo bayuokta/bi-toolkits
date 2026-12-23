@@ -16,11 +16,10 @@ warnings.filterwarnings(
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from core.lineage_store import connect, initialize, save_workspaces  # noqa: E402
 from server.app import create_app  # noqa: E402
 from server.presenters import backup as presenter  # noqa: E402
 from server.settings_store import SettingsStore  # noqa: E402
-from tests.helpers import use_user  # noqa: E402
+from tests.helpers import install_workspace_directory, use_user  # noqa: E402
 
 WORKSPACE = "11111111-2222-3333-4444-555555555555"
 MODEL = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -41,30 +40,21 @@ class _StoreCase(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
-        self.db = self.root / "lineage.db"
-        conn = connect(self.db)
-        try:
-            initialize(conn)
-            save_workspaces(
-                conn,
-                "sync-1",
-                [
-                    {"id": WORKSPACE, "name": "Data Platform", "state": "Active"},
-                    {
-                        "id": "33333333-4444-5555-6666-777777777777",
-                        "name": "Finance",
-                        "state": "Active",
-                    },
-                ],
-            )
-        finally:
-            conn.close()
         self.store = SettingsStore(
             self.root / "settings.json", registry_reader=lambda: {}
         )
-        self.store.set_lineage_db(self.db)
-        self.store.set_shared_db_local(str(self.root / "shared" / "bi_tools.db"))
         use_user(self.store)
+        install_workspace_directory(
+            self.store.auth(),
+            [
+                {"id": WORKSPACE, "name": "Data Platform", "state": "Active"},
+                {
+                    "id": "33333333-4444-5555-6666-777777777777",
+                    "name": "Finance",
+                    "state": "Active",
+                },
+            ],
+        )
         self.store.set("backup/folder", str(self.root / "backups"))
         self.web = self.root / "web"
         self.web.mkdir()

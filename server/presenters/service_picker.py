@@ -1,40 +1,49 @@
-"""Picker workspace/report untuk API web.
+"""Picker workspace/report live untuk API web.
 
-Katalog workspace dibaca dari SQLite hasil sinkronisasi; daftar dataset/report
-diambil per workspace lewat Power BI REST saat workspace dipilih.
+Daftar workspace, dataset, dan report diambil dari Power BI REST endpoint
+member memakai identitas akun yang sedang login; cache in-memory dikelola
+:mod:`core.workspace_directory`. Tidak ada katalog SQLite.
 """
 
 from __future__ import annotations
 
 from typing import Any, Callable
 
+from core.api import ApiError
 from core.errors import ExtractionError
-from core.lineage_api import PowerBILineageClient
-from core.lineage_service import WorkspaceOption, workspace_options
+from core.powerbi_rest import PowerBIClient
+from core.workspace_directory import WorkspaceInfo, list_workspaces
 
-EMPTY_CATALOG_HINT = (
-    "No saved workspace yet. Open Settings and run "
-    "Workspace catalog sync."
+EMPTY_WORKSPACE_HINT = (
+    "No workspace was returned for this Microsoft 365 account. "
+    "Sign in with an account that has workspace access."
 )
+# Alias kompatibilitas untuk pemanggil/uji lama.
+EMPTY_CATALOG_HINT = EMPTY_WORKSPACE_HINT
 MISSING_CREDENTIALS = (
     "Not signed in or credentials are incomplete; open Settings."
 )
 
 
 def workspace_picklist(
-    database: str,
-) -> tuple[tuple[WorkspaceOption, ...], set[str], str]:
-    """``(options, nama duplikat, hint)`` dari katalog workspace."""
+    store: Any,
+    *,
+    include_personal: bool = False,
+) -> tuple[tuple[WorkspaceInfo, ...], set[str], str]:
+    """``(options, nama duplikat, hint)`` dari daftar workspace live."""
     try:
-        options = tuple(workspace_options(database))
-    except ExtractionError as exc:
-        return (), set(), f"Catalog database could not be read: {exc}"
+        principal = store.auth()
+        options = tuple(
+            list_workspaces(principal, include_personal=include_personal)
+        )
+    except (ExtractionError, ApiError) as exc:
+        return (), set(), str(exc) or MISSING_CREDENTIALS
     names = [option.name for option in options]
     duplicates = {name for name in set(names) if names.count(name) > 1}
-    return options, duplicates, "" if options else EMPTY_CATALOG_HINT
+    return options, duplicates, "" if options else EMPTY_WORKSPACE_HINT
 
 
-def workspace_label(option: WorkspaceOption) -> str:
+def workspace_label(option: WorkspaceInfo) -> str:
     return f"{option.name} ({option.workspace_id[:8]})"
 
 
@@ -57,7 +66,7 @@ def workspace_contents(
     reports: bool,
 ) -> dict[str, Any]:
     """Baca dataset/report satu workspace; dipanggil dari thread request."""
-    client = PowerBILineageClient(principal)
+    client = PowerBIClient(principal)
     try:
         payload: dict[str, Any] = {"workspace_id": workspace_id}
         payload["datasets"] = (
