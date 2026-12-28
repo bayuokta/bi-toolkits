@@ -1916,3 +1916,11 @@ table.data.src-table tr.src-empty-row td{ padding:0; border-bottom:0; white-spac
 .lineage-picker-search > .od-icon{ position:absolute; left:10px; --od-icon-size:14px; color:var(--text-3); pointer-events:none; }
 .lineage-picker-search input{ padding-left:30px; }
 .src-check input[type="radio"] + .src-check-box{ border-radius:50%; }
+
+/* Badge report backing App dan detail datasource Lineage */
+.lineage-app-badge rect{ fill: var(--accent); }
+.lineage-app-text{
+  fill: var(--accent-ink); font-family: var(--font-ui); font-size: 6.5px;
+  font-weight: 700; letter-spacing: .04em; text-anchor: middle;
+}
+.lineage-app-chip{ height:20px; padding:0 7px; font-size:10px; font-weight:700; }

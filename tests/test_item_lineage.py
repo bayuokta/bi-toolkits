@@ -174,6 +174,11 @@ class BuildItemLineageTests(unittest.TestCase):
     def tearDown(self) -> None:
         clear_item_lineage_cache()
 
+    def build(self, *args, **kwargs):
+        kwargs.setdefault("reports_fetcher", lambda _workspace: [])
+        kwargs.setdefault("datasources_fetcher", lambda _workspace, _item, _kind: [])
+        return build_item_lineage(*args, **kwargs)
+
     def test_both_directions_build_nodes_edges_and_layout(self) -> None:
         calls = []
 
@@ -181,7 +186,7 @@ class BuildItemLineageTests(unittest.TestCase):
             calls.append((workspace_id, item_id, direction))
             return self.downstream if direction == "downstream" else self.upstream
 
-        result = build_item_lineage(
+        result = self.build(
             self.principal,
             WS,
             ROOT,
@@ -215,7 +220,7 @@ class BuildItemLineageTests(unittest.TestCase):
         def fetcher(_ws, _item, direction):
             return self.downstream if direction == "downstream" else self.upstream
 
-        down = build_item_lineage(
+        down = self.build(
             self.principal, WS, ROOT, direction="downstream", depth=1,
             fetcher=fetcher,
         )
@@ -223,7 +228,7 @@ class BuildItemLineageTests(unittest.TestCase):
         self.assertNotIn(MODEL, sides)
         self.assertNotIn(DATAFLOW, sides)
         self.assertIn(DASHBOARD, sides)
-        up = build_item_lineage(
+        up = self.build(
             self.principal, WS, ROOT, direction="upstream", depth=1,
             fetcher=fetcher,
         )
@@ -244,11 +249,11 @@ class BuildItemLineageTests(unittest.TestCase):
             depth=2,
             fetcher=fetcher,
         )
-        build_item_lineage(self.principal, WS, ROOT, **kwargs)
+        self.build(self.principal, WS, ROOT, **kwargs)
         self.assertEqual(calls["count"], 2)
-        build_item_lineage(self.principal, WS, ROOT, **kwargs)
+        self.build(self.principal, WS, ROOT, **kwargs)
         self.assertEqual(calls["count"], 2)
-        build_item_lineage(self.principal, WS, ROOT, refresh=True, **kwargs)
+        self.build(self.principal, WS, ROOT, refresh=True, **kwargs)
         self.assertEqual(calls["count"], 4)
 
     def test_single_direction_failure_returns_partial_with_warning(self) -> None:
@@ -257,7 +262,7 @@ class BuildItemLineageTests(unittest.TestCase):
                 raise ExtractionError("downstream denied")
             return self.upstream
 
-        result = build_item_lineage(
+        result = self.build(
             self.principal, WS, ROOT, direction="both", fetcher=fetcher
         )
         self.assertEqual(len(result["graph"]["nodes"]), 2)
@@ -269,7 +274,7 @@ class BuildItemLineageTests(unittest.TestCase):
             raise ExtractionError("HTTP 403")
 
         with self.assertRaises(ExtractionError) as error:
-            build_item_lineage(self.principal, WS, ROOT, fetcher=fetcher)
+            self.build(self.principal, WS, ROOT, fetcher=fetcher)
         self.assertIn("Could not load lineage", str(error.exception))
 
     def test_missing_item_metadata_uses_safe_fallback_and_truncates(self) -> None:
@@ -279,7 +284,7 @@ class BuildItemLineageTests(unittest.TestCase):
             [(ROOT, missing)],
             [],
         )
-        result = build_item_lineage(
+        result = self.build(
             self.principal,
             WS,
             ROOT,
@@ -289,7 +294,7 @@ class BuildItemLineageTests(unittest.TestCase):
         node = [n for n in result["graph"]["nodes"] if n["id"] == missing][0]
         self.assertEqual(node["type"], "Unknown")
         self.assertIn("Unavailable item", node["name"])
-        truncated = build_item_lineage(
+        truncated = self.build(
             self.principal,
             WS,
             ROOT,
@@ -301,7 +306,7 @@ class BuildItemLineageTests(unittest.TestCase):
         self.assertEqual(len(truncated["graph"]["nodes"]), 1)
 
     def test_csv_export_and_type_helpers(self) -> None:
-        result = build_item_lineage(
+        result = self.build(
             self.principal,
             WS,
             ROOT,
@@ -311,10 +316,245 @@ class BuildItemLineageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = write_item_lineage_csv(Path(tmp) / "Lineage.csv", result)
             text = path.read_text(encoding="utf-8-sig")
-        self.assertIn("depth,side,type,name,workspace,node_id,parent,edge_type", text)
+        self.assertIn("depth,side,type,name,workspace,node_id,parent,edge_type,is_app", text)
         self.assertIn("Sales model", text)
         self.assertEqual(node_type_label("DataFlow-Gen2"), "Dataflow Gen2")
         self.assertEqual(picker_type_for_node("PaginatedReport"), "paginated_report")
+
+    def test_app_reports_are_marked_but_kept(self) -> None:
+        app_report = "abababab-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        report_two = "bcbcbcbc-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        payload = graph_response(
+            [
+                {"id": MODEL, "type": "SemanticModel", "displayName": "Model",
+                 "workspaceId": WS},
+                {"id": REPORT, "type": "Report", "displayName": "Sales report",
+                 "workspaceId": WS},
+                {"id": report_two, "type": "Report", "displayName": "Sales report",
+                 "workspaceId": WS},
+                {"id": app_report, "type": "Report", "displayName": "Sales report",
+                 "workspaceId": WS},
+            ],
+            [(MODEL, REPORT), (MODEL, report_two), (MODEL, app_report)],
+            [{"id": WS, "displayName": "Sales workspace"}],
+        )
+        app_calls = []
+
+        def reports_fetcher(workspace_id):
+            app_calls.append(workspace_id)
+            return [
+                {"id": REPORT, "name": "Sales report"},
+                {"id": report_two, "name": "Sales report"},
+                {"id": app_report, "name": "[App] Sales report"},
+            ]
+
+        result = self.build(
+            self.principal,
+            WS,
+            MODEL,
+            item_type="semantic_model",
+            direction="downstream",
+            depth=2,
+            fetcher=lambda _w, _i, _d: payload,
+            reports_fetcher=reports_fetcher,
+        )
+        nodes = {node["id"]: node for node in result["graph"]["nodes"]}
+        self.assertEqual(len(nodes), 4)
+        self.assertTrue(nodes[app_report]["is_app"])
+        self.assertTrue(nodes[app_report]["payload"]["is_app"])
+        self.assertEqual(nodes[app_report]["payload"]["origin"], "app")
+        self.assertFalse(nodes[REPORT]["is_app"])
+        self.assertEqual(nodes[REPORT]["payload"]["origin"], "workspace")
+        self.assertFalse(nodes[report_two]["is_app"])
+        self.assertEqual(app_calls, [WS])
+
+    def test_app_flag_or_prefix_marks_without_lookup(self) -> None:
+        prefix_report = "cdcdcdcd-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        flag_report = "dededede-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        payload = graph_response(
+            [
+                {"id": MODEL, "type": "SemanticModel", "displayName": "Model",
+                 "workspaceId": WS},
+                {"id": prefix_report, "type": "Report",
+                 "displayName": "[App] Prefix report", "workspaceId": WS},
+                {"id": flag_report, "type": "Report", "displayName": "Flag report",
+                 "isApp": True, "workspaceId": WS},
+            ],
+            [(MODEL, prefix_report), (MODEL, flag_report)],
+            [{"id": WS, "displayName": "Sales workspace"}],
+        )
+        result = self.build(
+            self.principal,
+            WS,
+            MODEL,
+            direction="downstream",
+            fetcher=lambda _w, _i, _d: payload,
+        )
+        nodes = {node["id"]: node for node in result["graph"]["nodes"]}
+        self.assertTrue(nodes[prefix_report]["is_app"])
+        self.assertTrue(nodes[flag_report]["is_app"])
+        self.assertFalse(nodes[MODEL]["is_app"])
+
+    def test_app_report_absent_from_workspace_reports_is_marked(self) -> None:
+        app_report = "efefefef-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        payload = graph_response(
+            [
+                {"id": MODEL, "type": "SemanticModel", "displayName": "Model",
+                 "workspaceId": WS},
+                {"id": REPORT, "type": "Report", "displayName": "Sales report",
+                 "workspaceId": WS},
+                {"id": app_report, "type": "Report", "displayName": "Sales report",
+                 "workspaceId": WS},
+            ],
+            [(MODEL, REPORT), (MODEL, app_report)],
+            [{"id": WS, "displayName": "Sales workspace"}],
+        )
+        result = self.build(
+            self.principal,
+            WS,
+            MODEL,
+            direction="downstream",
+            fetcher=lambda _w, _i, _d: payload,
+            reports_fetcher=lambda _ws: [{"id": REPORT, "name": "Sales report"}],
+        )
+        nodes = {node["id"]: node for node in result["graph"]["nodes"]}
+        self.assertTrue(nodes[app_report]["is_app"])
+        self.assertFalse(nodes[REPORT]["is_app"])
+
+    def test_datasource_nodes_added_upstream_and_shared(self) -> None:
+        ds_sql = {
+            "datasourceId": "ds-sql-1",
+            "datasourceType": "Sql.Database",
+            "connectionDetails": {"server": "srv", "database": "db"},
+        }
+        ds_share = {
+            "datasourceId": "ds-share-1",
+            "datasourceType": "SharePointList",
+            "connectionDetails": {"sharePointSiteUrl": "https://sp/sites/x"},
+        }
+        shared = {
+            "datasourceId": "ds-shared-9",
+            "datasourceType": "Web",
+            "connectionDetails": {"url": "https://api.example.com"},
+        }
+        upstream = graph_response(
+            [
+                {"id": MODEL, "type": "SemanticModel", "displayName": "Model",
+                 "workspaceId": WS},
+                {"id": DATAFLOW, "type": "DataFlow", "displayName": "Flow",
+                 "workspaceId": WS},
+            ],
+            [(DATAFLOW, MODEL)],
+            [{"id": WS, "displayName": "Sales workspace"}],
+        )
+        ds_calls = []
+
+        def datasources_fetcher(workspace_id, item_id, kind):
+            ds_calls.append((workspace_id, item_id, kind))
+            if item_id == MODEL:
+                return [ds_sql, ds_share, shared]
+            return [shared]
+
+        result = self.build(
+            self.principal,
+            WS,
+            MODEL,
+            item_type="semantic_model",
+            direction="both",
+            depth=2,
+            fetcher=lambda _w, _i, _d: upstream,
+            datasources_fetcher=datasources_fetcher,
+        )
+        nodes = {node["id"]: node for node in result["graph"]["nodes"]}
+        ds_nodes = [node for node in nodes.values() if node["type"] == "Datasource"]
+        self.assertEqual(len(ds_nodes), 3)
+        self.assertIn(("Sql.Database", "srv", "db"), {
+            (n["payload"].get("datasource_type"),
+             n["payload"].get("server"),
+             n["payload"].get("database"))
+            for n in ds_nodes
+        })
+        shared_id = "datasource:ds-shared-9"
+        self.assertIn(shared_id, nodes)
+        self.assertEqual(nodes[shared_id]["side"], "upstream")
+        self.assertEqual(nodes[shared_id]["depth"], 1)
+        self.assertEqual(nodes[shared_id]["payload"]["origin"], "datasource")
+        edges = {(edge["source"], edge["target"], edge["type"])
+                 for edge in result["graph"]["edges"]}
+        self.assertIn((shared_id, MODEL, "feeds"), edges)
+        self.assertIn((shared_id, DATAFLOW, "feeds"), edges)
+        self.assertIn("Datasource", result["node_types"])
+        self.assertEqual(
+            sorted(ds_calls),
+            sorted([(WS, MODEL, "dataset"), (WS, DATAFLOW, "dataflow")]),
+        )
+
+    def test_datasource_respects_direction_and_depth(self) -> None:
+        calls = []
+        upstream = graph_response(
+            [
+                {"id": MODEL, "type": "SemanticModel", "displayName": "Model",
+                 "workspaceId": WS},
+                {"id": DATAFLOW, "type": "DataFlow", "displayName": "Flow",
+                 "workspaceId": WS},
+            ],
+            [(DATAFLOW, MODEL)],
+            [{"id": WS, "displayName": "Sales workspace"}],
+        )
+
+        def datasources_fetcher(workspace_id, item_id, kind):
+            calls.append((item_id, kind))
+            return [{
+                "datasourceId": "ds-" + item_id[:4],
+                "datasourceType": "Sql.Database",
+                "connectionDetails": {"server": item_id[:4], "database": "db"},
+            }]
+
+        downstream_only = self.build(
+            self.principal,
+            WS,
+            MODEL,
+            direction="downstream",
+            fetcher=lambda _w, _i, _d: graph_response([], [], []),
+            datasources_fetcher=datasources_fetcher,
+        )
+        self.assertFalse(
+            any(n["type"] == "Datasource" for n in downstream_only["graph"]["nodes"])
+        )
+        self.assertEqual(calls, [])
+        depth_one = self.build(
+            self.principal,
+            WS,
+            MODEL,
+            direction="upstream",
+            depth=1,
+            refresh=True,
+            fetcher=lambda _w, _i, _d: upstream,
+            datasources_fetcher=datasources_fetcher,
+        )
+        self.assertEqual(calls, [(MODEL, "dataset")])
+        node_types = [n["type"] for n in depth_one["graph"]["nodes"]]
+        self.assertEqual(node_types.count("Datasource"), 1)
+
+    def test_datasource_failure_adds_warning_without_failing_graph(self) -> None:
+        def datasources_fetcher(_ws, _item, _kind):
+            raise ExtractionError("HTTP 403 datasources")
+
+        result = self.build(
+            self.principal,
+            WS,
+            MODEL,
+            direction="upstream",
+            fetcher=lambda _w, _i, _d: graph_response(
+                [{"id": MODEL, "type": "SemanticModel", "displayName": "Model",
+                  "workspaceId": WS}],
+                [],
+                [{"id": WS, "displayName": "Sales workspace"}],
+            ),
+            datasources_fetcher=datasources_fetcher,
+        )
+        self.assertEqual(len(result["graph"]["nodes"]), 1)
+        self.assertTrue(any("Could not load datasources" in w for w in result["warnings"]))
 
 
 if __name__ == "__main__":

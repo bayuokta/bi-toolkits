@@ -52,7 +52,8 @@ var NODE_TYPE_LABELS = {
   paginatedreport: "Paginated report",
   dashboard: "Dashboard",
   dataflow: "Dataflow",
-  "dataflow-gen2": "Dataflow Gen2"
+  "dataflow-gen2": "Dataflow Gen2",
+  datasource: "Datasource"
 };
 
 var PICKER_TYPE_BY_NODE = {
@@ -116,6 +117,22 @@ function nodeIconMarkup(hue, x, y) {
     'stroke-linejoin="round" aria-hidden="true">' +
     '<use href="' + (NODE_ICON_IDS[hue] || NODE_ICON_IDS.neutral) +
     '" width="10" height="10"></use></g>';
+}
+
+function nodeIsApp(node) {
+  return Boolean(node && (
+    Boolean(node.is_app) ||
+    Boolean(node.payload && node.payload.is_app)
+  ));
+}
+
+function appBadgeMarkup(pos, nodeW, nodeH) {
+  var x = pos.x + nodeW - 31;
+  var y = pos.y + 4;
+  return '<g class="lineage-app-badge">' +
+    '<rect x="' + x + '" y="' + y + '" width="27" height="10" rx="5"></rect>' +
+    '<text class="lineage-app-text" x="' + (x + 13.5) + '" y="' +
+    (y + 7.2) + '">APP</text></g>';
 }
 
 function clipLabel(text, max) {
@@ -834,13 +851,18 @@ function renderGraph() {
     var workspace = String(node.workspace || "");
     var hue = nodeHue(type);
     var hidden = filtered && !visible[node.id];
+    var app = nodeIsApp(node);
     markup += '<g class="node lineage-node' + (hidden ? " is-filtered" : "") +
+      (app ? " is-app" : "") +
       '" data-hue="' + hue + '" data-side="' + escapeHtml(node.side || "") +
+      (app ? '" data-app="true' : "") +
       '" tabindex="0" role="button" data-id="' + escapeHtml(node.id) +
       '" aria-current="' + (node.id === state.rootId ? "true" : "false") +
-      '" aria-label="' + escapeHtml(name) + ", " + escapeHtml(typeLabel(type)) + '">' +
+      '" aria-label="' + escapeHtml(name) + ", " + escapeHtml(typeLabel(type)) +
+      (app ? ", App backing report" : "") + '">' +
       "<title>" + escapeHtml(name) + " \u00b7 " + escapeHtml(typeLabel(type)) +
-      (workspace ? " \u00b7 " + escapeHtml(workspace) : "") + "</title>" +
+      (workspace ? " \u00b7 " + escapeHtml(workspace) : "") +
+      (app ? " \u00b7 App backing report" : "") + "</title>" +
       '<rect class="node-halo" x="' + (pos.x - 3) + '" y="' + (pos.y - 3) +
       '" width="' + (nodeW + 6) + '" height="' + (nodeH + 6) + '" rx="10"></rect>' +
       '<rect class="node-box" x="' + pos.x + '" y="' + pos.y +
@@ -854,6 +876,7 @@ function renderGraph() {
       nodeIconMarkup(hue, pos.x + 8, pos.y + 4) +
       '<text class="node-type" x="' + (pos.x + 21) + '" y="' + (pos.y + 12.6) + '">' +
       escapeHtml(nodeTypeLabel(type)) + "</text>" +
+      (app ? appBadgeMarkup(pos, nodeW, nodeH) : "") +
       '<text class="node-name" x="' + (pos.x + 10) + '" y="' + (pos.y + 36) + '">' +
       escapeHtml(clipLabel(name, 25)) + "</text>" +
       '<text class="node-meta" x="' + (pos.x + 10) + '" y="' + (pos.y + 51) + '">' +
@@ -907,6 +930,9 @@ function renderDetail() {
   var payload = selected.payload || {};
   var name = selected.name || payload.name || "(unnamed)";
   var type = payload.node_type || selected.type || "";
+  var lower = String(type || "").toLowerCase();
+  var isDatasource = lower === "datasource";
+  var app = nodeIsApp(selected);
   var workspace = selected.workspace || payload.workspace_name || "";
   var workspaceId = selected.workspace_id || payload.workspace_id || "";
   var isRoot = state.selectedId === state.rootId;
@@ -924,12 +950,21 @@ function renderDetail() {
     rows.push("<dt>" + escapeHtml(label) + "</dt><dd>" + escapeHtml(String(value)) + "</dd>");
   }
   add("Type", typeLabel(type));
-  add("Workspace", workspace);
+  if (app) add("Origin", "Power BI App (backing report)");
+  if (isDatasource) {
+    add("Source type", payload.datasource_type);
+    add("Server", payload.server);
+    add("Database", payload.database);
+    add("Path/URL", payload.path_or_url);
+    add("Gateway", payload.gateway_id);
+  } else {
+    add("Workspace", workspace);
+  }
   add("Depth", isRoot ? 0 : selected.depth);
   add("Side", selected.side || "");
   add("Relation", payload.edge_type || (isRoot ? "Root" : ""));
   add("Node ID", selected.id || payload.node_id || state.selectedId);
-  add("Workspace ID", workspaceId);
+  add("Workspace ID", isDatasource ? "" : workspaceId);
   var chips = neighbours.length
     ? neighbours.map(function (node) {
         return '<button class="chip chip-idle analysis-link" type="button" data-lineage-node="' +
@@ -937,23 +972,24 @@ function renderDetail() {
       }).join(" ")
     : '<span class="helper">No direct relationship.</span>';
   var url = "";
-  var lower = String(type || "").toLowerCase();
-  if (workspaceId && lower.indexOf("report") >= 0) {
+  if (!isDatasource && workspaceId && lower.indexOf("report") >= 0) {
     url = "https://app.powerbi.com/groups/" + encodeURIComponent(workspaceId) +
       "/reports/" + encodeURIComponent(selected.id || state.selectedId);
-  } else if (workspaceId && lower === "dashboard") {
+  } else if (!isDatasource && workspaceId && lower === "dashboard") {
     url = "https://app.powerbi.com/groups/" + encodeURIComponent(workspaceId) +
       "/dashboards/" + encodeURIComponent(selected.id || state.selectedId);
   }
   box.innerHTML =
-    '<div class="detail-head"><div><div class="detail-name">' + escapeHtml(name) + "</div>" +
+    '<div class="detail-head"><div><div class="detail-name">' + escapeHtml(name) +
+    (app ? ' <span class="chip chip-idle lineage-app-chip">App</span>' : "") + "</div>" +
     '<div class="helper">' + escapeHtml(typeLabel(type)) +
-    (workspace ? " \u00b7 " + escapeHtml(workspace) : "") + "</div></div>" +
+    (app ? " \u00b7 App backing report" : "") +
+    (workspace && !isDatasource ? " \u00b7 " + escapeHtml(workspace) : "") + "</div></div>" +
     '<span class="row-inline">' +
     (url ? '<a class="btn btn-sm" href="' + escapeHtml(url) +
       '" target="_blank" rel="noopener">Open in Power BI</a>' : "") +
     '<button class="btn btn-sm" type="button" data-lineage-action="make-root"' +
-    (isRoot ? " disabled" : "") + ">Set as root</button></span></div>" +
+    (isRoot || isDatasource ? " disabled" : "") + ">Set as root</button></span></div>" +
     '<dl class="kv">' + rows.join("") + "</dl>" +
     '<div class="dep-chips">' + chips + "</div>";
 }
@@ -968,6 +1004,10 @@ function selectNode(nodeId) {
 function makeRoot(nodeId) {
   var node = state.lineageNodesLive[nodeId];
   if (!node) return;
+  if (String(node.type || "").toLowerCase() === "datasource") {
+    toast("Datasource is not a workspace item");
+    return;
+  }
   var payload = node.payload || {};
   var workspaceId = node.workspace_id || payload.workspace_id || "";
   if (!workspaceId) workspaceId = view.target ? view.target.workspace_id : "";
@@ -1020,6 +1060,8 @@ function lineageSvgPalette() {
     text: css("--text", "#e9edf3"),
     text3: css("--text-3", "#7f8b9c"),
     arrow: css("--text-3", "#7f8b9c"),
+    accent: css("--accent", "#f2c811"),
+    accentInk: css("--accent-ink", "#1b1b1b"),
     hues: {
       db: css("--node-db", "#f0b44c"),
       flow: css("--node-flow", "#b49bff"),
@@ -1078,6 +1120,7 @@ function lineageSvgDocument() {
     var soft = palette.soft[hue] || palette.soft.neutral;
     var name = String(node.name || node.id);
     var workspace = String(node.workspace || "");
+    var app = nodeIsApp(node);
     return '<g transform="translate(' + pos.x + "," + pos.y + ')">' +
       '<rect width="' + nodeW + '" height="' + nodeH + '" rx="8" fill="' +
       palette.card + '" stroke="' + palette.border + '"/>' +
@@ -1088,6 +1131,13 @@ function lineageSvgDocument() {
       '<text x="10" y="12.6" font-family="Segoe UI, Arial, sans-serif" ' +
       'font-size="7.5" font-weight="600" letter-spacing="0.6" fill="' +
       color + '">' + escapeHtml(clipLabel(nodeTypeLabel(node.type), 32)) + "</text>" +
+      (app
+        ? '<rect x="' + (nodeW - 31) + '" y="4" width="27" height="10" rx="5" fill="' +
+          palette.accent + '"/><text x="' + (nodeW - 17.5) + '" y="11.2" ' +
+          'text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" ' +
+          'font-size="6.5" font-weight="700" fill="' + palette.accentInk +
+          '">APP</text>'
+        : "") +
       '<text x="10" y="36" font-family="Segoe UI, Arial, sans-serif" ' +
       'font-size="11.5" font-weight="600" fill="' + palette.text + '">' +
       escapeHtml(clipLabel(name, 25)) + "</text>" +

@@ -47,7 +47,7 @@ pekerjaan pada UI web tidak perlu membaca seluruh file JS.
 | `web\js\views\compare.js` | Halaman Compare model: picker sumber/target, job compare read-only, tree hasil, detail TMDL/TMSL persis, options dialog, validate/export/script. |
 | `web\js\views\metadata-tsd.js` | Generate TSD: source, auto scope, instance/workspace, picker, workbooks-only/batch, payload, render TSD, capture/cache, sidecar, preview. |
 | `web\js\views\partitions.js` | Halaman Partisi: inventory/refresh, tabel partisi bergrup, dialog konfirmasi. |
-| `web\js\views\lineage.js` | Halaman Lineage live: picker satu workspace + satu item (`semantic_model`/`report`/`paginated_report`/`dashboard`/`dataflow`), graph Both/Upstream/Downstream, depth, filter tipe node, zoom/pan, detail, re-root, ekspor CSV/SVG/PNG. |
+| `web\js\views\lineage.js` | Halaman Lineage live: picker satu workspace + satu item (`semantic_model`/`report`/`paginated_report`/`dashboard`/`dataflow`), graph Both/Upstream/Downstream, depth, filter tipe node, zoom/pan, detail, re-root, badge `App` untuk backing App, node Datasource, ekspor CSV/SVG/PNG. |
 | `web\js\views\backup.js` | Halaman **Backup and Restore**: tab Backup (multi-select model/report) dan Restore (pilih ZIP, validasi, create/overwrite). |
 | `web\ARCHITECTURE.md` | Dokumen ini. |
 
