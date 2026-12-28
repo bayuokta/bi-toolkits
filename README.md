@@ -5,9 +5,11 @@ Ekspor metadata report (dari file `.pbix`) dan semantic model (via XMLA) ke Exce
 > **Arsitektur saat ini (tanpa SQLite persisten):** semua workspace, dataset,
 > report, dan report usage diambil live lewat Power BI/Fabric REST. Daftar
 > report pemakai dataset di halaman Analisa memakai Fabric REST beta
-> `relations/downstream`; tidak ada Admin API, program sync, snapshot SQLite,
-> atau halaman Lineage SQLite. Satu-satunya SQLite adalah sesi `:memory:` untuk
-> Analisa selama proses server hidup. Riwayat keputusan ada di
+> `relations/downstream`; halaman Lineage live memakai Fabric REST beta
+> `relations/upstream` dan `relations/downstream` untuk semantic model, report,
+> report paginated, dashboard, dan dataflow. Tidak ada Admin API, program sync,
+> snapshot SQLite, atau halaman Lineage SQLite. Satu-satunya SQLite adalah sesi
+> `:memory:` untuk Analisa selama proses server hidup. Riwayat keputusan ada di
 > [`docs/ARCHITECTURE_CHANGES.md`](docs/ARCHITECTURE_CHANGES.md).
 
 
@@ -38,6 +40,7 @@ core\                           logika ekstraksi, tanpa UI atau terminal
     transport.py                HTTP bersama: token, retry 429/5xx, long running operation, pagination
   xmla_client.py                koneksi ADOMD; token Power BI; parse/bangun endpoint workspace
   metadata_common.py            usage report, dependency DAX, styling Excel
+  item_lineage.py               lineage item live (Fabric relations upstream/downstream) + graph layout + CSV
   m_lineage.py                  parser lineage kolom dari query M
   column_stats.py               ukuran kolom/tabel dari DMV VertiPaq (data + hierarki atribut)
   report_usage.py               pemakaian field dari definisi report PBIR + PBIR-Legacy
@@ -182,7 +185,7 @@ python -m server --no-browser --port 8800
   - Konfirmasi memerlukan centang dan mengetik **PROCESS**. Setelah TMSL dikirim, perintah tidak bisa dibatalkan dari aplikasi; hasilnya dibaca ulang dan pesan mengarahkan ke Refresh history (**Via XMLA Endpoint**). Tidak ada perubahan metadata/query/policy. Sebelum dikirim (dan pada operasi baca seperti inventaris/DMV/Compare), **Stop** menghentikan proses anak tanpa menunggu timeout.
   - Operasi baca (inventaris TOM, row count DMV, snapshot Compare) dapat dihentikan dengan **Stop**; proses anak ditutup dan job selesai sebagai cancelled. Worker interaktif akun 365 yang di-cache tetap dipertahankan agar sesi login MSOLAP tidak hilang; cache worker dibatasi LRU 4 proses per jenis.
 - **Bahasa antarmuka**: Inggris (bawaan) atau Indonesia, dipilih di **Pengaturan → Tampilan → Language**. Pilihan disimpan di preferensi server dan diterapkan tanpa reload; angka mengikuti locale. Sort dengan klik header tersedia di tab datar (Semua hasil, Relationships, Report results, DAX expressions, M queries, Health); tab Tables mengikuti urutan model. Kolom mockup yang tidak punya sumber data (views) ditampilkan `-`; tema, skor praktik, visual rusak, dan auto-create relationship sudah diisi dari data analisa. Halaman **Analisa** tetap read-only; **Partisi** adalah satu-satunya jalur tulis ke model.
-- **Lineage**: halaman Lineage SQLite sudah dihapus pada migrasi arsitektur ini. Lineage kolom/measure tetap tersedia di dialog Analisa (dibangun dari sesi analisa).
+- **Lineage**: halaman Lineage live memakai picker satu workspace + satu item (semantic model, report, report paginated, dashboard, dataflow) tanpa database. Graph diambil live lewat Fabric REST beta `relations/upstream` dan `relations/downstream?beta=true`, dengan cache relasi in-memory ber-TTL pendek; arah Both/Upstream/Downstream, depth 1-15, filter tipe node, zoom/pan, detail node, Set as root/double-click, serta ekspor CSV/SVG/PNG ke `outputs\`. Lineage kolom/measure tetap tersedia di dialog Analisa.
 
 ## API yang dipakai
 
@@ -201,7 +204,8 @@ Semua HTTP keluar lewat `core\api\transport.py` (token Bearer, retry `429`/`5xx`
 | POST | `workspaces/{workspaceId}/reports/{reportId}/getDefinition` | Definisi PBIR report |
 | GET | `operations/{operationId}` | Polling LRO (`202` + `Location`) |
 | GET | `operations/{operationId}/result` | Hasil operasi bila tidak ada di body status |
-| GET | `workspaces/{workspaceId}/items/{datasetId}/relations/downstream?beta=true` | Daftar report downstream langsung (Analisa) |
+| GET | `workspaces/{workspaceId}/items/{datasetId}/relations/downstream?beta=true` | Daftar report downstream langsung (Analisa) dan relasi downstream Lineage |
+| GET | `workspaces/{workspaceId}/items/{itemId}/relations/upstream?beta=true` | Relasi upstream Lineage (semantic model, report, dashboard, dataflow) |
 
 ### Power BI Member REST
 

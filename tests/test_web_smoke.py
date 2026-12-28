@@ -34,6 +34,7 @@ VIEWS = {
     "ekstraksi": "Generate TSD",
     "analisa": "Semantic model analysis",
     "table-sources": "Table sources",
+    "lineage": "Lineage",
     "compare": "Compare model",
     "backup": "Backup and Restore",
     "partisi": "Semantic model partitions",
@@ -1611,6 +1612,178 @@ class WebSmokeTests(unittest.TestCase):
             page.evaluate(
                 "() => document.getElementById('srcExportBtn').disabled"
             )
+        )
+
+    def test_lineage_page_picker_and_graph(self) -> None:
+        """Halaman Lineage memilih satu workspace/item dan merender graph live."""
+
+        page = self.open_page()
+        workspace = "11111111-2222-3333-4444-555555555555"
+        dashboard = "dddddddd-bbbb-cccc-dddd-eeeeeeeeeeee"
+        model = "cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee"
+        items = [
+            {"id": model, "name": "Sales model", "type": "semantic_model",
+             "type_label": "Semantic model", "node_type": "SemanticModel"},
+            {"id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "name": "Sales report",
+             "type": "report", "type_label": "Report", "node_type": "Report"},
+            {"id": "ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee", "name": "Sales paginated",
+             "type": "paginated_report", "type_label": "Paginated report",
+             "node_type": "PaginatedReport"},
+            {"id": dashboard, "name": "Sales dashboard", "type": "dashboard",
+             "type_label": "Dashboard", "node_type": "Dashboard"},
+            {"id": "eeeeeeee-bbbb-cccc-dddd-eeeeeeeeeeee", "name": "Sales dataflow",
+             "type": "dataflow", "type_label": "Dataflow", "node_type": "DataFlow"},
+        ]
+        root_payload = {
+            "node_id": dashboard, "node_type": "Dashboard",
+            "node_type_label": "Dashboard", "name": "Sales dashboard",
+            "workspace_id": workspace, "workspace_name": "Sales workspace",
+            "depth": 0, "side": "root", "parent": "", "edge_type": "",
+            "is_root": True,
+        }
+        model_payload = {
+            "node_id": model, "node_type": "SemanticModel",
+            "node_type_label": "Semantic model", "name": "Sales model",
+            "workspace_id": workspace, "workspace_name": "Sales workspace",
+            "depth": 1, "side": "upstream", "parent": dashboard,
+            "edge_type": "Association", "is_root": False,
+        }
+        graph = {
+            "root": root_payload,
+            "node": root_payload,
+            "graph": {
+                "root": dashboard,
+                "truncated": 0,
+                "nodes": [
+                    {
+                        "id": dashboard, "type": "Dashboard",
+                        "name": "Sales dashboard", "workspace": "Sales workspace",
+                        "workspace_id": workspace, "depth": 0, "column": 0,
+                        "row": 0.0, "side": "root", "payload": root_payload,
+                    },
+                    {
+                        "id": model, "type": "SemanticModel",
+                        "name": "Sales model", "workspace": "Sales workspace",
+                        "workspace_id": workspace, "depth": 1, "column": -1,
+                        "row": 0.0, "side": "upstream", "payload": model_payload,
+                    },
+                ],
+                "edges": [
+                    {"source": model, "target": dashboard, "type": "Association"}
+                ],
+            },
+            "direction": "both",
+            "depth": 3,
+            "upstream_count": 1,
+            "downstream_count": 0,
+            "truncated": 0,
+            "warnings": [],
+            "node_types": ["Dashboard", "SemanticModel"],
+            "workspace": {"id": workspace, "name": "Sales workspace"},
+        }
+        page.route(
+            re.compile(r".*/api/lineage/state$"),
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(
+                    {
+                        "hint": "",
+                        "workspaces": [
+                            {
+                                "id": workspace,
+                                "name": "Sales workspace",
+                                "label": "Sales workspace (11111111)",
+                            }
+                        ],
+                        "direction": "both",
+                        "depth": 3,
+                        "max_depth": 15,
+                        "directions": ["both", "upstream", "downstream"],
+                        "item_types": [
+                            {"value": "semantic_model", "label": "Semantic model"},
+                            {"value": "report", "label": "Report"},
+                            {"value": "paginated_report", "label": "Paginated report"},
+                            {"value": "dashboard", "label": "Dashboard"},
+                            {"value": "dataflow", "label": "Dataflow"},
+                        ],
+                    }
+                ),
+            ),
+        )
+        page.route(
+            re.compile(r".*/api/lineage/workspaces/.*/items$"),
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(
+                    {
+                        "workspace": {
+                            "id": workspace,
+                            "name": "Sales workspace",
+                            "label": "Sales workspace (11111111)",
+                        },
+                        "items": items,
+                        "warnings": [],
+                        "counts": {},
+                    }
+                ),
+            ),
+        )
+        page.route(
+            re.compile(r".*/api/lineage/graph.*$"),
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(graph),
+            ),
+        )
+        self.show_view(page, "lineage")
+        page.click("#lineageScopeBtn")
+        page.wait_for_selector("#lineagePickerDialog[open]")
+        page.wait_for_selector("#lineageWsList label.src-check")
+        page.locator("#lineageWsList label.src-check").first.click()
+        page.wait_for_selector("#lineageItemList label.src-check")
+        self.assertEqual(page.locator("#lineageItemList label.src-check").count(), 5)
+        body = page.inner_text("#lineageItemList")
+        for label in (
+            "Semantic model", "Report", "Paginated report", "Dashboard", "Dataflow"
+        ):
+            self.assertIn(label, body)
+        page.select_option("#lineageItemTypeFilter", "dashboard")
+        page.wait_for_function(
+            "() => document.querySelectorAll('#lineageItemList label.src-check').length === 1"
+        )
+        page.locator("#lineageItemList label.src-check").first.click()
+        self.assertFalse(
+            page.evaluate(
+                "() => document.getElementById('lineagePickerApply').disabled"
+            )
+        )
+        page.click("#lineagePickerApply")
+        page.wait_for_selector("#lineagePickerDialog", state="hidden")
+        page.wait_for_selector("#lineageSvg:not([hidden])")
+        self.assertIn(
+            "Sales workspace / Sales dashboard",
+            page.inner_text("#lineageScopeValue"),
+        )
+        self.assertEqual(page.locator("#lineageLayer .lineage-node").count(), 2)
+        self.assertTrue(page.is_visible("#lineageDetailPanel"))
+        self.assertIn("Sales dashboard", page.inner_text("#lineageDetail"))
+        self.assertIn("2 nodes", page.inner_text("#lineageSummary"))
+        self.assertFalse(
+            page.evaluate(
+                "() => document.getElementById('lineageExportCsv').disabled"
+            )
+        )
+        page.click("#lineageDirUpstream")
+        self.assertEqual(
+            page.get_attribute("#lineageDirUpstream", "aria-pressed"), "true"
+        )
+        page.locator('#lineageLayer .lineage-node[data-id="' + model + '"]').click()
+        self.assertIn("Sales model", page.inner_text("#lineageDetail"))
+        self.assertIn(
+            "Semantic model", page.inner_text("#lineageDetail")
         )
 
     def test_analysis_all_results_and_tables_tabs_render(self) -> None:

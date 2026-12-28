@@ -1897,3 +1897,22 @@ table.data.src-table tr.src-empty-row td{ padding:0; border-bottom:0; white-spac
   .src-progress > i{ animation:none; width:100%; opacity:.6; }
   .src-actions .btn.is-busy .src-build-icon{ animation:none; }
 }
+
+/* Halaman Lineage live */
+#lineagePanel .src-controls{ align-items:stretch; }
+.lineage-page-graph{ min-height:420px; max-height:70vh; overflow:auto; padding:10px 14px; }
+.lineage-page-graph svg{ min-height:280px; }
+.lineage-page-graph .empty{ min-height:380px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; }
+.lineage-page-graph .empty[hidden]{ display:none; }
+#lineageDetailPanel{ margin-top:16px; }
+#lineageDetailPanel[hidden]{ display:none; }
+.dep-chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.lineage-picker-filters{ display:flex; flex-direction:column; align-items:stretch; gap:8px; }
+.lineage-picker-filters select.input{
+  width:100%; height:30px; padding:0 10px; background:var(--input-bg);
+  border:1px solid var(--border); border-radius:var(--r-sm); color:var(--text); font-size:12.5px;
+}
+.lineage-picker-search{ position:relative; display:flex; align-items:center; }
+.lineage-picker-search > .od-icon{ position:absolute; left:10px; --od-icon-size:14px; color:var(--text-3); pointer-events:none; }
+.lineage-picker-search input{ padding-left:30px; }
+.src-check input[type="radio"] + .src-check-box{ border-radius:50%; }

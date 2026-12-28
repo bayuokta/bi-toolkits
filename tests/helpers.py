@@ -30,10 +30,15 @@ from core.workspace_directory import WorkspaceDirectory, clear_workspace_cache
 class FakePowerBIClient:
     """Client REST tiruan untuk direktori workspace pada pengujian."""
 
-    def __init__(self, workspaces=None, datasets=None, reports=None) -> None:
+    def __init__(
+        self, workspaces=None, datasets=None, reports=None, dashboards=None,
+        dataflows=None,
+    ) -> None:
         self._workspaces = list(workspaces or [])
         self._datasets = dict(datasets or {})
         self._reports = dict(reports or {})
+        self._dashboards = dict(dashboards or {})
+        self._dataflows = dict(dataflows or {})
 
     def workspaces(self):
         return [dict(row) for row in self._workspaces]
@@ -43,6 +48,12 @@ class FakePowerBIClient:
 
     def reports_in_group(self, workspace_id):
         return [dict(row) for row in self._reports.get(str(workspace_id), [])]
+
+    def dashboards_in_group(self, workspace_id):
+        return [dict(row) for row in self._dashboards.get(str(workspace_id), [])]
+
+    def dataflows_in_group(self, workspace_id):
+        return [dict(row) for row in self._dataflows.get(str(workspace_id), [])]
 
     def close(self) -> None:
         pass

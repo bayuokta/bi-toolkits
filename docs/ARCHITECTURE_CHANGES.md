@@ -59,11 +59,6 @@ Status: diterapkan pada branch `chore/remove-sqlite-live-rest`
 
 ## Backlog (belum dikerjakan pada fase ini)
 
-- **Halaman Lineage live** dapat dibangun ulang memakai API internal A
-  (`/metadata/relations/downstream/dataset/{id}` dan endpoint upstream
-  `/metadata/relations/upstream?apiVersion=3`) dengan fallback host regional.
-  API ini undocumented/rapuh sehingga sengaja ditunda dan tidak dijadikan
-  dependency saat ini.
 - **Fallback DAX INFO** lewat REST `executeQueries` (`EVALUATE INFO.*()`) untuk
   workspace Pro/non-XMLA atau saat XMLA gagal — ditunda ke fase berikutnya.
 - Filter personal/My Workspace bila suatu saat diperlukan dapat memakai detail
@@ -79,3 +74,32 @@ Status: diterapkan pada branch `chore/remove-sqlite-live-rest`
   ulang setelah server restart atau sesi baru.
 - Fabric endpoint bersifat beta; bila API berubah/tidak diizinkan, analisa
   model tetap tersedia dengan cakupan report tidak lengkap.
+
+## Halaman Lineage live (2026-12-28)
+
+Halaman Lineage dikembalikan di web tanpa SQLite dan memakai **Fabric REST
+beta relations** yang sama dengan discovery Analisa, bukan API internal A:
+
+- `GET /v1/workspaces/{ws}/items/{itemId}/relations/downstream?beta=true`
+- `GET /v1/workspaces/{ws}/items/{itemId}/relations/upstream?beta=true`
+
+Kedua endpoint mendukung item **semantic model, report, paginated report,
+dashboard, dan dataflow** (meta uji live 2026-12-28; Fabric juga dapat
+mengembalikan tipe turunan seperti `DataFlow-Gen2`), jadi API internal A
+(`/metadata/relations/...`) dan resolusi host regional tidak dipakai.
+
+- `core\item_lineage.py`: daftar lima tipe item workspace lewat Power BI
+  member REST (`groups/{id}/datasets|reports|dashboards|dataflows`), pengambilan
+  relasi Fabric, penggabungan item/relasi/workspace, BFS upstream/downstream
+  dengan batas depth 1-15 dan 300 node, layout kolom/baris, serta CSV.
+- Cache relasi in-memory TTL 300 detik per identitas+workspace+item+arah,
+  dibersihkan saat sign-in/sign-out dan `reset_runtime_caches()`.
+- `server\presenters\lineage.py` + `server\api\lineage.py`:
+  `/api/lineage/state`, `/api/lineage/workspaces/{ws}/items`,
+  `/api/lineage/graph`, `/api/lineage/export`, `/api/lineage/image`.
+- `web\js\views\lineage.js` + `#view-lineage` + `#lineagePickerDialog`:
+  picker bergaya Table sources dengan **satu workspace** dan **satu item root**;
+  graph Both/Upstream/Downstream, depth, filter tipe node, zoom/pan, detail node,
+  Set as root/double-click, ekspor CSV/SVG/PNG.
+- Item yang direferensikan relasi tetapi tidak ada di array `items` Fabric
+  ditampilkan sebagai `Unavailable item <8 id>` (tidak mengarang nama/tipe).

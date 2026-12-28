@@ -10,7 +10,8 @@ var hooks = {
   partitions: function () {},
   compare: function () {},
   backup: function () {},
-  tableSources: function () {}
+  tableSources: function () {},
+  lineage: function () {}
 };
 
 export function configureNav(next) {
@@ -91,6 +92,9 @@ export function showView(name) {
   }
   if (name === "table-sources" && !state.tableSourcesLoaded) {
     hooks.tableSources();
+  }
+  if (name === "lineage" && !state.lineageLoaded) {
+    hooks.lineage();
   }
 }
 
