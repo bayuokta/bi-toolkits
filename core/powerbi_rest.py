@@ -109,5 +109,13 @@ class PowerBIClient:
         """Report di satu workspace."""
         return self._list(f"groups/{workspace_id}/reports")
 
+    def dashboards_in_group(self, workspace_id: str) -> list[dict[str, Any]]:
+        """Dashboard di satu workspace."""
+        return self._list(f"groups/{workspace_id}/dashboards")
+
+    def dataflows_in_group(self, workspace_id: str) -> list[dict[str, Any]]:
+        """Dataflow di satu workspace."""
+        return self._list(f"groups/{workspace_id}/dataflows")
+
 
 __all__ = ["ApiError", "PowerBIClient"]

@@ -498,23 +498,41 @@ class FabricReportClient:
             return parse_definition_response(self._json(response, "getDefinition"))
         return parse_definition_response(self._poll_operation(response))
 
-    def get_downstream_relations(
-        self, workspace_id: str, dataset_id: str
+    def get_item_relations(
+        self, workspace_id: str, item_id: str, direction: str = "downstream"
     ) -> dict[str, Any]:
-        """Item yang bergantung langsung pada semantic model (Fabric beta).
+        """Relasi item di Fabric (beta) untuk lineage.
 
-        Endpoint: ``GET workspaces/{ws}/items/{dataset}/relations/downstream``
-        dengan query ``beta=true``. Bentuk respons berisi ``items``,
-        ``relations``, dan ``workspaces``.
+        Endpoint: ``GET workspaces/{ws}/items/{item}/relations/{direction}``
+        dengan query ``beta=true``. ``direction`` hanya ``downstream`` atau
+        ``upstream``. Bentuk respons berisi ``items``, ``relations``, dan
+        ``workspaces``.
         """
+        kind = str(direction or "").strip().lower()
+        if kind not in ("downstream", "upstream"):
+            raise ExtractionError(
+                "Relation direction must be 'downstream' or 'upstream'."
+            )
         path = (
             f"workspaces/{workspace_id}"
-            f"/items/{dataset_id}/relations/downstream"
+            f"/items/{item_id}/relations/{kind}"
         )
         data = self._transport.json("GET", path, params={"beta": "true"})
         if not isinstance(data, dict):
             raise ExtractionError(
-                "The Fabric downstream relations response is not a JSON object."
+                "The Fabric relations response is not a JSON object."
             )
         return data
+
+    def get_downstream_relations(
+        self, workspace_id: str, dataset_id: str
+    ) -> dict[str, Any]:
+        """Item yang bergantung langsung pada semantic model (Fabric beta)."""
+        return self.get_item_relations(workspace_id, dataset_id, "downstream")
+
+    def get_upstream_relations(
+        self, workspace_id: str, item_id: str
+    ) -> dict[str, Any]:
+        """Item sumber yang menjadi dependensi item ini (Fabric beta)."""
+        return self.get_item_relations(workspace_id, item_id, "upstream")
 

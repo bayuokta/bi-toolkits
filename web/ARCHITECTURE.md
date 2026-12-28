@@ -46,7 +46,8 @@ pekerjaan pada UI web tidak perlu membaca seluruh file JS.
 | `web\js\views\analysis-export.js` | Ekspor halaman Analisa: lineage, dependensi, objek JSON/XLSX, uses, seluruh tab, Mermaid. |
 | `web\js\views\compare.js` | Halaman Compare model: picker sumber/target, job compare read-only, tree hasil, detail TMDL/TMSL persis, options dialog, validate/export/script. |
 | `web\js\views\metadata-tsd.js` | Generate TSD: source, auto scope, instance/workspace, picker, workbooks-only/batch, payload, render TSD, capture/cache, sidecar, preview. |
-| `web\js\views\partitions.js` | Halaman Partisi: inventory/refresh, tabel partisi bergrup, dialog konfirmasi. Halaman Lineage SQLite sudah dihapus. |
+| `web\js\views\partitions.js` | Halaman Partisi: inventory/refresh, tabel partisi bergrup, dialog konfirmasi. |
+| `web\js\views\lineage.js` | Halaman Lineage live: picker satu workspace + satu item (`semantic_model`/`report`/`paginated_report`/`dashboard`/`dataflow`), graph Both/Upstream/Downstream, depth, filter tipe node, zoom/pan, detail, re-root, ekspor CSV/SVG/PNG. |
 | `web\js\views\backup.js` | Halaman **Backup and Restore**: tab Backup (multi-select model/report) dan Restore (pilih ZIP, validasi, create/overwrite). |
 | `web\ARCHITECTURE.md` | Dokumen ini. |
 
@@ -68,7 +69,7 @@ perubahan `server\app.py` atau `packaging\bi_tools.spec`.
 - `stroke`/`fill` tetap `currentColor` + `fill="none"` di elemen `<svg>`, sehingga
   tema dan warna baris berlaku otomatis. Jangan menaruh `stroke`/`fill` di `<symbol>`.
 - Jangan menambah path SVG inline baru di `index.html` atau view. Pengecualian:
-  kanvas grafik (`relGraphSvg`, `analysisLineageSvg`) dan dokumen SVG
+  kanvas grafik (`relGraphSvg`, `lineageSvg`, `analysisLineageSvg`) dan dokumen SVG
   hasil ekspor lineage, yang memang menggambar sendiri.
 - `tests\test_web_icons.py` menjaga agar semua `#i-…` teresolusi, sprite sama dengan
   manifest, tidak ada ikon yatim, dan tidak ada sumber ikon eksternal/CDN.
@@ -82,9 +83,9 @@ perubahan `server\app.py` atau `packaging\bi_tools.spec`.
 - `init()` (bagian bawah `app.js`): memasang event listener, memanggil
   `initComboEvents()`, `enhanceAllSelects()`, `applyTheme()`,
   `applyMotion()`, `setSource()`, lalu `renderLog()` dan `analysisRender()`.
-- `bootstrap()`: memuat system/settings/outputs/instances/workspaces, state TSD, analisa, dan partisi.
+- `bootstrap()`: memuat system/settings/outputs/instances/workspaces, state TSD, analisa, dan partisi. Halaman `lineage` dimuat lazy lewat hook `nav.js` (`lineageInit`).
 - `showView(name)`: menampilkan `#view-<name>`, mengatur `aria-current`,
-  `applyWorkflowPhases()`, lalu memuat state partisi/compare/backup/table-sources bila perlu. Halaman `table-sources` diinisialisasi lazy lewat hook `nav.js` (`tableSourcesInit`).
+  `applyWorkflowPhases()`, lalu memuat state partisi/compare/backup/table-sources/lineage bila perlu. Halaman `table-sources` dan `lineage` diinisialisasi lazy lewat hook `nav.js` (`tableSourcesInit`, `lineageInit`).
 
 ## Peta `app.js` (core, preferensi, event wiring)
 
@@ -302,14 +303,17 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
   `analysisRaw*`.
 - Relationships: `relView`, `relSelected`, `relZoom`, `relPanX`, `relPanY`,
   `relDrag`, `relGraphBaseWidth`, `relGraphBaseHeight`.
+- Lineage page: `lineage*` (`Loaded`, `Loading`, `Data`, `Graph`, `Target`,
+  `NodesLive`, `Layout`, `NodeType`, `Zoom`, `PanX`, `PanY`, `BaseWidth`,
+  `BaseHeight`, `Drag`, `JustDragged`).
 - Partisi: `partitions`, `partitionLoaded`, `partitionSelected`,
   `partitionOpen`, `partitionRunning`, `partitionStateLoaded`.
 - Picker: `pickDir`, `pickFile`, `pickKind`, `pickExt`, `pickCallback`.
 
 ## Konvensi DOM
 
-- View: `#view-ekstraksi`, `#view-analisa`, `#view-partisi`,
-  `#view-pengaturan`; navigasi `data-view`.
+- View: `#view-ekstraksi`, `#view-analisa`, `#view-table-sources`, `#view-lineage`,
+  `#view-partisi`, `#view-pengaturan`; navigasi `data-view`.
 - Alur TSD: `#metaSteps` (fase `extract`/`shots`/`document`), `#tsdLock`,
   `#runExtractLabel`, `#shotTarget`, `#shotEnabled` (header),
   `#extractionOnly`/`#scopeRow` (Workbooks only), `#advancedOptions`,
@@ -322,7 +326,7 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
 - Lineage dialog: semua id berawalan `analysisLineage*` (mis.
   `#analysisLineageDialog`, `#analysisLineageCanvasWrap`,
   `#expandLineageGraph`) agar tidak bentrok dengan halaman Lineage.
-- Halaman Lineage SQLite sudah dihapus (lihat `docs/ARCHITECTURE_CHANGES.md`); lineage kolom/measure hanya dialog Analisa (`#analysisLineage*`).
+- Halaman Lineage (`#view-lineage`): picker `#lineagePickerDialog` (satu workspace di `#lineageWsList`, item di `#lineageItemList` + filter `#lineageItemTypeFilter`), panel `#lineagePanel`, graph `#lineageSvg`/`#lineageLayer`, detail `#lineageDetailPanel`/`#lineageDetail`. Lineage kolom/measure tetap di dialog Analisa (`#analysisLineage*`).
 - Dialog berkas: `#folderDialog`, `#folderPathInput`, `#chooseFolder`.
 
 ## Bahasa

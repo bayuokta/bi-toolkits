@@ -26,11 +26,24 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
   dihapus; cache definisi report hanya dalam sesi proses.
 - **Menghapus program DB/Admin API:** `sync\`, `bi-tools-sync`, wheel
   `bitools_sync`, notebook Fabric, upload SharePoint Graph, CLI `lineage`,
-  `extract_lineage.py`, halaman Lineage SQLite, endpoint `/api/catalog` dan
-  `/api/lineage`, snapshot bersama, tab Catalog database di Pengaturan. Paket
+  `extract_lineage.py`, halaman Lineage SQLite lama, endpoint `/api/catalog`,
+  snapshot bersama, tab Catalog database di Pengaturan. Paket
   kini hanya `BI Tools.exe` + `bi-tools-cli.exe`.
 - CLI `analyze`, `table-sources`, `partition` tanpa `--db`; nama
   workspace/dataset di-resolve live atau lewat `--workspace-name`/`--dataset-name`.
+### Fitur
+
+- **Halaman Lineage live** kembali di web tanpa database: picker satu workspace
+  + satu item dari lima tipe (semantic model, report, paginated report,
+  dashboard, dataflow), graph Both/Upstream/Downstream dengan depth 1-15,
+  filter tipe node, zoom/pan, detail node, Set as root/double-click, serta ekspor
+  CSV/SVG/PNG ke `outputs\`. Data relasi diambil live lewat Fabric REST beta
+  `relations/upstream` dan `relations/downstream?beta=true` dengan cache memori
+  TTL pendek; tidak memakai API internal A maupun SQLite.
+- Endpoint `/api/lineage/*` baru (`state`, `workspaces/{id}/items`, `graph`,
+  `export`, `image`) dan modul `core\item_lineage.py`,
+  `server\presenters\lineage.py`, `web\js\views\lineage.js`.
+
 - Nilai resmi `0.16.0` dipertahankan sampai rilis berikutnya; rincian keputusan
   dan backlog ada di `docs\ARCHITECTURE_CHANGES.md`.
 

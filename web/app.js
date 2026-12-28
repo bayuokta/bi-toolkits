@@ -103,6 +103,7 @@ import {
   applyAnalysisZoom,
   copyTextValue
 } from "./js/views/analysis.js";
+import { lineageInit } from "./js/views/lineage.js";
 import { tableSourcesInit } from "./js/views/table-sources.js";
 import {
   applyReportDefaults,
@@ -1814,7 +1815,8 @@ configureNav({
   partitions: partitionLoadState,
   compare: compareLoadState,
   backup: backupLoadState,
-  tableSources: tableSourcesInit
+  tableSources: tableSourcesInit,
+  lineage: lineageInit
 });
 configureJobs({
   inspectTsd: inspectTsd,

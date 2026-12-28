@@ -177,7 +177,7 @@ Chevron memakai 1.8–2; ikon informasi 1.7; centang tema/toast 2.2.
 | 854 | `arrow-right` | Panah source → target |
 | 933 | `columns-2` | Empty state Compare |
 | 967 | `download` | **Export CSV** |
-| 1028 / 1032 | `minus` / `plus` | Depth lineage |
+| - | teks `−` / `+` | Tombol depth Lineage |
 | 1181 | `table-2` | Empty state Partitions |
 | 1204 | `download` | **Run backup** |
 

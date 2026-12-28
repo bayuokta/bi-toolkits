@@ -15,7 +15,7 @@ warnings.filterwarnings(
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from core import tom_worker_client, xmla_worker_client  # noqa: E402
+from core import item_lineage, tom_worker_client, xmla_worker_client  # noqa: E402
 from server.app import create_app  # noqa: E402
 from server.presenters import (  # noqa: E402
     analysis_sessions,
@@ -65,6 +65,7 @@ class LifespanCacheTests(unittest.TestCase):
         analysis_sessions.reset_sessions()
         compare.reset()
         table_sources.reset()
+        item_lineage.clear_item_lineage_cache()
         xmla_worker_client.stop_workers()
         tom_worker_client.stop_workers()
 
@@ -74,6 +75,7 @@ class LifespanCacheTests(unittest.TestCase):
             compare._LAST_RESULT["items"] = [{"id": "stale"}]
         with table_sources._TABLE_SOURCE_LOCK:
             table_sources._TABLE_SOURCE_ROWS.append({"Workspace": "stale"})
+        item_lineage._cache_put(("test", "lineage"), {"items": []})
         xmla_worker = _FakeWorker()
         tom_worker = _FakeWorker()
         with xmla_worker_client._WORKERS_LOCK:
@@ -90,6 +92,7 @@ class LifespanCacheTests(unittest.TestCase):
                 self.assertEqual(compare._LAST_RESULT, {})
             with table_sources._TABLE_SOURCE_LOCK:
                 self.assertEqual(table_sources._TABLE_SOURCE_ROWS, [])
+            self.assertEqual(item_lineage._CACHE, {})
             self.assertEqual(len(xmla_worker_client._WORKERS), 0)
             self.assertEqual(len(tom_worker_client._WORKERS), 0)
             self.assertEqual(stale_xmla.terminated, 1)
@@ -100,6 +103,7 @@ class LifespanCacheTests(unittest.TestCase):
             self.assertEqual(compare._LAST_RESULT, {})
         with table_sources._TABLE_SOURCE_LOCK:
             self.assertEqual(table_sources._TABLE_SOURCE_ROWS, [])
+        self.assertEqual(item_lineage._CACHE, {})
         self.assertEqual(len(xmla_worker_client._WORKERS), 0)
         self.assertEqual(len(tom_worker_client._WORKERS), 0)
 

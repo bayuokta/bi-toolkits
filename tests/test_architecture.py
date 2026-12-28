@@ -280,18 +280,22 @@ class WebLayerTests(unittest.TestCase):
         )
         self.assertIn("analysisIsOpen(tableId, false)", js)
 
-    def test_lineage_page_is_removed(self) -> None:
+    def test_lineage_page_uses_live_fabric_relations(self) -> None:
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         js = web_script_text()
-        self.assertNotIn('data-view="lineage"', html)
-        self.assertNotIn('id="view-lineage"', html)
-        self.assertFalse((ROOT / "server" / "api" / "lineage.py").exists())
-        self.assertFalse((ROOT / "server" / "presenters" / "lineage.py").exists())
+        self.assertIn('data-view="lineage"', html)
+        self.assertIn('id="view-lineage"', html)
+        self.assertIn('id="lineagePickerDialog"', html)
+        self.assertIn("/api/lineage/graph", js)
+        self.assertIn("/api/lineage/workspaces/", js)
+        self.assertTrue((ROOT / "web" / "js" / "views" / "lineage.js").exists())
+        self.assertTrue((ROOT / "server" / "api" / "lineage.py").exists())
+        self.assertTrue((ROOT / "server" / "presenters" / "lineage.py").exists())
+        self.assertTrue((ROOT / "core" / "item_lineage.py").exists())
         self.assertFalse((ROOT / "cli" / "lineage.py").exists())
+        self.assertNotIn("lineage_store", js)
         self.assertTrue((ROOT / "web" / "js" / "views" / "partitions.js").exists())
         self.assertIn("partitions.js", js)
-        self.assertNotIn('"/api/lineage/', js)
-        self.assertNotIn("lineageLoadState", js)
 
     def test_partition_tom_is_isolated_in_child_process(self) -> None:
         service = (ROOT / "core" / "partition_service.py").read_text(encoding="utf-8")
@@ -1348,8 +1352,15 @@ class SyncRemovalAndNoDatabaseTests(unittest.TestCase):
         self.assertIn("fabric-downstream", scan)
         self.assertNotIn("PowerBILineageClient", scan)
         fabric = (ROOT / "core" / "fabric_api.py").read_text(encoding="utf-8")
-        self.assertIn("relations/downstream", fabric)
+        self.assertIn('relations/{kind}', fabric)
+        self.assertIn("get_item_relations", fabric)
+        self.assertIn("get_downstream_relations", fabric)
+        self.assertIn("get_upstream_relations", fabric)
         self.assertIn("beta", fabric)
+        site = (ROOT / "core" / "item_lineage.py").read_text(encoding="utf-8")
+        self.assertIn("get_item_relations", site)
+        self.assertNotIn("PowerBILineageClient", site)
+        self.assertNotIn("sqlite3", site)
 
     def test_web_has_no_service_principal_controls(self) -> None:
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")

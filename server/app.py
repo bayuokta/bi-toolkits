@@ -20,6 +20,7 @@ from .api import (
     compare,
     files,
     jobs,
+    lineage,
     logs,
     metadata,
     partitions,
@@ -76,6 +77,7 @@ ROUTERS = (
     tsd.router,
     analysis.router,
     table_sources.router,
+    lineage.router,
     compare.router,
     partitions.router,
     files.router,
@@ -117,6 +119,7 @@ class NoCacheStatic:
 
 def reset_runtime_caches() -> None:
     """Kosongkan state global presenters dan worker saat lifespan."""
+    from core.item_lineage import clear_item_lineage_cache
     from core.tom_worker_client import stop_workers as stop_tom_workers
     from core.xmla_worker_client import stop_workers as stop_xmla_workers
     from core.workspace_directory import clear_workspace_cache
@@ -127,6 +130,7 @@ def reset_runtime_caches() -> None:
     compare.reset()
     table_sources.reset()
     clear_workspace_cache()
+    clear_item_lineage_cache()
     stop_xmla_workers()
     stop_tom_workers()
 
