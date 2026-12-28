@@ -1,4 +1,4 @@
-"""Endpoint preferensi akun user, RLS, snapshot, dan tampilan."""
+"""Endpoint preferensi akun user, RLS, cakupan ekstraksi, dan tampilan."""
 
 from __future__ import annotations
 
@@ -19,10 +19,6 @@ class RlsIn(BaseModel):
     roles: Any = Field(default="")
 
 
-class PathsIn(BaseModel):
-    lineage_db: str = ""
-
-
 class UiIn(BaseModel):
     theme: str | None = None
     motion: bool | None = None
@@ -35,11 +31,6 @@ class ExtractionIn(BaseModel):
     scope_service: str | None = None
     active_tab: str | None = None
     out_dir: str | None = None
-
-
-class SharedDbIn(BaseModel):
-    source: str = ""
-    auto_download: bool = True
 
 
 class TenantIn(BaseModel):
@@ -71,18 +62,6 @@ def save_tenant(payload: TenantIn, request: Request) -> dict[str, Any]:
     return presenter.build_state(store)
 
 
-@router.put("/shared-db")
-def save_shared_db(payload: SharedDbIn, request: Request) -> dict[str, Any]:
-    return presenter.save_shared_db(
-        settings_of(request), payload.source, payload.auto_download
-    )
-
-
-@router.post("/snapshot/download")
-def download_snapshot(request: Request) -> dict[str, Any]:
-    return presenter.download_shared_db(settings_of(request))
-
-
 @router.get("")
 def read_settings(request: Request) -> dict[str, Any]:
     return presenter.build_state(settings_of(request))
@@ -91,11 +70,6 @@ def read_settings(request: Request) -> dict[str, Any]:
 @router.put("/rls")
 def save_rls(payload: RlsIn, request: Request) -> dict[str, Any]:
     return presenter.save_rls(settings_of(request), payload.username, payload.roles)
-
-
-@router.put("/paths")
-def save_paths(payload: PathsIn, request: Request) -> dict[str, Any]:
-    return presenter.save_paths(settings_of(request), payload.lineage_db)
 
 
 @router.put("/ui")

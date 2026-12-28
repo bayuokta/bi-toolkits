@@ -13,13 +13,12 @@ from core.backup import (
     safe_name,
 )
 from core.errors import ExtractionError
-from core.lineage_service import workspace_detail
 from core.requests import BackupRequest, RestoreRequest
 from core.restore import list_restore_files, run_restore
 from core.version import __version__
+from core.workspace_directory import get_workspace
 
 from .. import settings as keys
-from ..shared_db import active_database_path
 from ..settings_store import SettingsStore
 from .service_picker import workspace_label, workspace_picklist
 
@@ -41,7 +40,7 @@ def _folder(store: SettingsStore, value: str = "") -> Path:
 
 def build_state(store: SettingsStore, folder: str = "") -> dict[str, Any]:
     """Pilihan workspace, folder, dan riwayat backup."""
-    options, _duplicates, hint = workspace_picklist(str(active_database_path(store)))
+    options, _duplicates, hint = workspace_picklist(store)
     try:
         target = _folder(store, folder)
     except ExtractionError as exc:
@@ -125,11 +124,12 @@ def run_job(
     principal = store.auth()
     principal.validate()
     # Nama dari katalog selalu menang: payload UI bisa basi/salah ketik.
-    option = workspace_detail(str(active_database_path(store)), request.workspace_id)
+    option = get_workspace(principal, request.workspace_id)
     workspace_name = option.name if option and option.name else request.workspace_name
     if not workspace_name:
         raise ExtractionError(
-            "Workspace name was not found in the catalog; choose a workspace from the list."
+            "Workspace name was not found in your accessible workspaces; "
+            "choose a workspace from the list."
         )
     options = BackupOptions(
         workspace_id=request.workspace_id,
@@ -179,11 +179,12 @@ def restore_job(
     request = RestoreRequest.from_payload(payload)
     principal = store.auth()
     principal.validate()
-    option = workspace_detail(str(active_database_path(store)), request.workspace_id)
+    option = get_workspace(principal, request.workspace_id)
     workspace_name = option.name if option and option.name else request.workspace_name
     if not workspace_name:
         raise ExtractionError(
-            "Target workspace name was not found in the catalog; choose a workspace from the list."
+            "Target workspace name was not found in your accessible "
+            "workspaces; choose a workspace from the list."
         )
     options = request.to_options()
     options = type(options)(

@@ -7,7 +7,6 @@ import { state } from "./state.js";
 var NEWLINE = String.fromCharCode(10);
 
 var hooks = {
-  lineage: function () {},
   partitions: function () {},
   compare: function () {},
   backup: function () {},
@@ -81,9 +80,6 @@ export function showView(name) {
   var heading = $("#view-" + name + " .view-title");
   if (heading) heading.focus({ preventScroll: true });
   applyWorkflowPhases();
-  if (name === "lineage" && state.lineageHasDb && !state.lineageData) {
-    hooks.lineage();
-  }
   if (name === "partisi" && !state.partitionStateLoaded) {
     hooks.partitions();
   }

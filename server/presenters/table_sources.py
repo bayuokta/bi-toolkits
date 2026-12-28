@@ -8,14 +8,13 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from core.errors import ExtractionError
-from core.lineage_store import close_quietly, connect, workspace_by_id
 from core.paths import outputs_dir
 from core.requests import normalize_guid
 from core.table_sources import write_table_sources
 from core.table_sources_service import prepare_targets, run_prepared_targets
+from core.workspace_directory import get_workspace
 from core.xmla_client import workspace_endpoint
 
-from ..shared_db import active_database_path
 from ..settings_store import SettingsStore
 from . import metadata as metadata_presenter
 from .service_picker import workspace_picklist
@@ -31,11 +30,9 @@ def reset() -> None:
 
 
 def build_state(store: SettingsStore) -> dict[str, Any]:
-    """Daftar workspace untuk picker halaman Table sources."""
-    database = active_database_path(store)
-    options, _duplicates, hint = workspace_picklist(str(database))
+    """Daftar workspace live untuk picker halaman Table sources."""
+    options, _duplicates, hint = workspace_picklist(store)
     return {
-        "database": str(database),
         "hint": hint,
         "workspaces": [
             {
@@ -67,7 +64,6 @@ def _table_source_targets(
     log: Any,
 ) -> list[dict[str, str]]:
     """Gabungkan target eksplisit dan ekspansi "all datasets" per workspace."""
-    database = active_database_path(store)
     targets: list[dict[str, str]] = []
 
     def add(
@@ -113,12 +109,8 @@ def _table_source_targets(
                 continue
             workspace_id = normalize_guid(workspace_id, "Workspace ID")
             if not workspace_name:
-                catalog_conn = connect(database)
-                try:
-                    row = workspace_by_id(catalog_conn, workspace_id)
-                finally:
-                    close_quietly(catalog_conn)
-                workspace_name = str((row or {}).get("name") or "")
+                workspace = get_workspace(principal, workspace_id)
+                workspace_name = workspace.name if workspace else ""
             try:
                 contents = metadata_presenter.contents_payload(
                     store, workspace_id, datasets=True, reports=False
@@ -141,7 +133,7 @@ def _table_source_targets(
                     endpoint,
                 )
 
-    return prepare_targets(targets, database=database)
+    return prepare_targets(targets, principal=principal)
 
 
 def run_table_sources_job(
@@ -151,7 +143,6 @@ def run_table_sources_job(
     principal: Any = store.auth()
     principal.validate()
     targets = _table_source_targets(store, payload, principal, log)
-    database = active_database_path(store)
     with _TABLE_SOURCE_LOCK:
         _TABLE_SOURCE_ROWS.clear()
     user_mode = bool(getattr(principal, "is_user", False))
@@ -172,7 +163,6 @@ def run_table_sources_job(
     result = run_prepared_targets(
         targets,
         principal=principal,
-        database=database,
         log=log,
         cancel=cancel,
         client_factory=client_factory if user_mode else None,

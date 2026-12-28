@@ -7,6 +7,33 @@ perubahan di bawah ini, ditambah perubahan pengerasan rilis sesudahnya. Riwayat
 per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 `bi-tools-main-62commits.bundle`.
 
+
+## Belum dirilis
+
+### Perubahan arsitektur (breaking)
+
+- **Menghapus database SQLite persisten** (`data\bi_tools.db`,
+  `data\shared\bi_tools.db`, snapshot `.db`). Satu-satunya SQLite adalah
+  sesi `:memory:` halaman Analisa (LRU 3); tidak ada file database yang ditulis.
+- **Semua workspace/dataset/nama diambil live** lewat Power BI REST member
+  (`core\powerbi_rest.py`, `core\workspace_directory.py`) dengan cache memori
+  TTL pendek; sign-in 365 diperlukan untuk halaman yang membutuhkan daftar
+  workspace.
+- **Report usage Analisa memakai Fabric REST beta downstream** (`B` saja:
+  `GET workspaces/{ws}/items/{dataset}/relations/downstream?beta=true`). Tidak
+  ada fallback Admin/REST publik/internal. Jika gagal, analisa model tetap
+  berjalan dengan cakupan report tidak lengkap (`Needs review`). Personal filter
+  dihapus; cache definisi report hanya dalam sesi proses.
+- **Menghapus program DB/Admin API:** `sync\`, `bi-tools-sync`, wheel
+  `bitools_sync`, notebook Fabric, upload SharePoint Graph, CLI `lineage`,
+  `extract_lineage.py`, halaman Lineage SQLite, endpoint `/api/catalog` dan
+  `/api/lineage`, snapshot bersama, tab Catalog database di Pengaturan. Paket
+  kini hanya `BI Tools.exe` + `bi-tools-cli.exe`.
+- CLI `analyze`, `table-sources`, `partition` tanpa `--db`; nama
+  workspace/dataset di-resolve live atau lewat `--workspace-name`/`--dataset-name`.
+- Nilai resmi `0.16.0` dipertahankan sampai rilis berikutnya; rincian keputusan
+  dan backlog ada di `docs\ARCHITECTURE_CHANGES.md`.
+
 ## 2026-12-23 - Rilis 0.16.0
 
 ### Fitur

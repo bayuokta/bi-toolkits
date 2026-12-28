@@ -5,13 +5,13 @@ Jelaskan perubahan dan masalah yang diselesaikan.
 ## Cara uji
 
 - [ ] `python -m unittest discover -s tests -t .`
-- [ ] `python -m flake8 core server cli sync tests`
+- [ ] `python -m flake8 core server cli tests`
 - [ ] `RUN_WEB_SMOKE=1 python -m unittest tests.test_web_smoke` (bila menyentuh `web/` atau `server/`)
 
 ## Dampak
 
 - [ ] Perubahan hanya dokumentasi/konfigurasi
-- [ ] Menyentuh `core/`, `web/`, `server/`, `cli/`, atau `sync/`
+- [ ] Menyentuh `core/`, `web/`, `server/`, atau `cli/`
 - [ ] Mengubah format workbook/ekspor/API
 - [ ] Perlu perubahan `CHANGELOG.md`
 

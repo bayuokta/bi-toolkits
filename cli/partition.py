@@ -13,13 +13,11 @@ import argparse
 import json
 import sys
 import time
-from pathlib import Path
 from typing import Any
 
 from core.auth import ServicePrincipal, Token
 from core.column_stats import STORAGE_DMV
 from core.errors import ExtractionError
-from core.lineage_store import DEFAULT_DB
 from core.partition_plan import (
     build_refresh_tmsl,
     normalize_refresh_type,
@@ -29,7 +27,7 @@ from core.partition_plan import (
 from core.partition_service import process_partitions, read_partition_inventory
 from core.requests import PARTITION_CONFIRMATION, PartitionRefreshRequest
 from core.tom_client import connect_server, execute_refresh, list_partitions
-from core.usage_service import resolve_names
+from core.workspace_directory import resolve_names
 from core.xmla_client import open_client
 
 
@@ -43,9 +41,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--workspace-id", help="Workspace ID (GUID).")
     parser.add_argument("--dataset-id", help="Semantic model ID (GUID).")
-    parser.add_argument("--workspace-name", help="Workspace name (default: SQLite catalog).")
-    parser.add_argument("--dataset-name", help="Semantic model name (default: SQLite catalog).")
-    parser.add_argument("--db", help=f"Database SQLite (default: {DEFAULT_DB}).")
+    parser.add_argument(
+        "--workspace-name",
+        help="Workspace name (default: resolved live from Power BI REST).",
+    )
+    parser.add_argument(
+        "--dataset-name",
+        help="Semantic model name (default: resolved live from Power BI REST).",
+    )
     parser.add_argument(
         "--list",
         action="store_true",
@@ -194,16 +197,23 @@ def _refresh_json(args: argparse.Namespace) -> int:
     return 0
 
 
-def _names(args: argparse.Namespace) -> tuple[str, str]:
+def _names(
+    args: argparse.Namespace, principal: ServicePrincipal
+) -> tuple[str, str]:
     workspace_name = str(args.workspace_name or "").strip()
     dataset_name = str(args.dataset_name or "").strip()
     if workspace_name and dataset_name:
         return workspace_name, dataset_name
-    database = Path(args.db) if args.db else DEFAULT_DB
-    from_catalog_ws, from_catalog_ds = resolve_names(
-        database, args.workspace_id, args.dataset_id
-    )
-    return workspace_name or from_catalog_ws, dataset_name or from_catalog_ds
+    try:
+        live_workspace, live_dataset = resolve_names(
+            principal, args.workspace_id, args.dataset_id
+        )
+    except ExtractionError as exc:
+        raise ExtractionError(
+            f"{exc} Fill in --workspace-name and --dataset-name explicitly "
+            "if this identity cannot list workspaces."
+        ) from exc
+    return workspace_name or live_workspace, dataset_name or live_dataset
 
 
 def _targets(args: argparse.Namespace) -> tuple[tuple[str, str], ...]:
@@ -261,13 +271,13 @@ def main(argv: list[str] | None = None) -> int:
             return _refresh_json(args)
         if not args.workspace_id or not args.dataset_id:
             raise ExtractionError("--workspace-id and --dataset-id are required.")
-        workspace_name, dataset_name = _names(args)
+        principal = ServicePrincipal.from_env()
+        workspace_name, dataset_name = _names(args, principal)
         if not workspace_name or not dataset_name:
             raise ExtractionError(
-                "Workspace/model names were not found in the SQLite catalog; fill in "
+                "Workspace/model names were not found; fill in "
                 "--workspace-name and --dataset-name."
             )
-        principal = ServicePrincipal.from_env()
         if args.list:
             payload = read_partition_inventory(
                 workspace_id=args.workspace_id,

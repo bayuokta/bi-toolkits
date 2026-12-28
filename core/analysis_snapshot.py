@@ -1,14 +1,12 @@
-"""Pemulihan hasil analisa dari SQLite/sesi (tanpa XMLA).
+"""Pemulihan hasil analisa dari koneksi SQLite sesi (tanpa XMLA).
 
-Dipisah dari :mod:`core.usage_service`; arah impor satu arah
-(snapshot -> usage_service) agar tidak ada siklus.
+Hanya membaca koneksi in-memory milik sesi web; tidak ada file database.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 from .column_stats import (
@@ -18,7 +16,6 @@ from .column_stats import (
     function_stat_from_row,
     measure_stat_from_row,
 )
-from .lineage_store import close_quietly, connect
 from .metadata_common import reference_depth
 from .usage_service import (
     COVERAGE_MODEL_ONLY,
@@ -40,20 +37,6 @@ from .usage_store import (
     reports as stored_reports,
     unresolved as stored_unresolved,
 )
-
-
-def load_snapshot(
-    database: Path | str, dataset_id: str
-) -> AnalysisResult | None:
-    """Pulihkan hasil analisa terakhir dari file SQLite (tanpa XMLA/jaringan)."""
-    path = Path(database).expanduser()
-    if not path.exists():
-        return None
-    conn = connect(path)
-    try:
-        return snapshot_from_connection(conn, dataset_id)
-    finally:
-        close_quietly(conn)
 
 
 def snapshot_from_connection(

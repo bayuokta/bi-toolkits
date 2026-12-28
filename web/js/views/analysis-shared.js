@@ -307,8 +307,7 @@ import { state } from "../core/state.js";
       workspace_id: getSelectValue("wsSelect"),
       dataset_id: getSelectValue("modelSelect"),
       include_reports: $("#includeReports").checked,
-      include_other_workspaces: $("#includeOther").checked,
-      include_personal: $("#includePersonal").checked
+      include_other_workspaces: $("#includeOther").checked
     };
   }
 
@@ -373,7 +372,6 @@ import { state } from "../core/state.js";
     $("#unusedOnly").checked = Boolean(settings.unused_only);
     $("#includeReports").checked = settings.include_reports !== false;
     $("#includeOther").checked = settings.include_other_workspaces !== false;
-    $("#includePersonal").checked = Boolean(settings.include_personal);
     analysisSyncReportOptions();
     state.analysisSort = settings.sort_column || "default";
     state.analysisSortDesc = Boolean(settings.sort_desc);
@@ -383,7 +381,6 @@ import { state } from "../core/state.js";
     // Opsi workspace tetap bisa diubah walau pemakaian report dimatikan; server
     // mengabaikannya saat include_reports=False. Hint menjelaskan hal itu.
     $("#includeOther").disabled = false;
-    $("#includePersonal").disabled = false;
     var hint = $("#analysisReportHint");
     if (hint) hint.hidden = $("#includeReports").checked;
   }
@@ -396,7 +393,6 @@ import { state } from "../core/state.js";
       unused_only: $("#unusedOnly").checked,
       include_reports: $("#includeReports").checked,
       include_other_workspaces: $("#includeOther").checked,
-      include_personal: $("#includePersonal").checked,
       sort_column: state.analysisSort,
       sort_desc: state.analysisSortDesc
     }).then(function (data) {

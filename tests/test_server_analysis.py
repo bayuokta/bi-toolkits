@@ -34,7 +34,7 @@ from server.app import create_app  # noqa: E402
 from server.presenters import analysis as presenter  # noqa: E402
 from server.presenters import analysis_details, analysis_export, analysis_sessions  # noqa: E402
 from server.settings_store import SettingsStore  # noqa: E402
-from tests.helpers import use_user  # noqa: E402
+from tests.helpers import install_workspace_directory, use_user  # noqa: E402
 
 WORKSPACE = "11111111-2222-3333-4444-555555555555"
 DATASET = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -277,9 +277,8 @@ class AnalysisPresenterTests(unittest.TestCase):
         self.store = SettingsStore(
             self.root / "settings.json", registry_reader=lambda: {}
         )
-        self.store.set_shared_db_local(str(self.root / "shared" / "bi_tools.db"))
         use_user(self.store)
-        self.store.set_lineage_db(self.root / "katalog.db")
+        install_workspace_directory(self.store.auth(), [])
 
     def test_session_cache_is_lru(self) -> None:
         presenter.reset_sessions()
@@ -567,7 +566,6 @@ class AnalysisPresenterTests(unittest.TestCase):
                 "unused_only": True,
                 "include_reports": False,
                 "include_other_workspaces": False,
-                "include_personal": True,
                 "sort_column": "size",
                 "sort_desc": True,
             },
@@ -576,7 +574,7 @@ class AnalysisPresenterTests(unittest.TestCase):
         self.assertEqual(saved["sort_column"], "size")
         self.assertTrue(saved["unused_only"])
         self.assertFalse(saved["include_reports"])
-        self.assertTrue(presenter.analysis_settings(self.store)["include_personal"])
+        self.assertNotIn("include_personal", saved)
         presenter.save_preferences(self.store, {"include_reports": True})
         self.assertTrue(presenter.analysis_settings(self.store)["include_reports"])
         with self.assertRaises(ExtractionError):
@@ -587,10 +585,10 @@ class AnalysisPresenterTests(unittest.TestCase):
             saved = presenter.save_preferences(self.store, {"sort_column": key})
             self.assertEqual(saved["sort_column"], key)
 
-    def test_state_empty_catalog(self) -> None:
+    def test_state_empty_workspaces(self) -> None:
         state = presenter.build_state(self.store)
         self.assertEqual(state["workspaces"], [])
-        self.assertIn("catalog sync", state["hint"])
+        self.assertIn("No workspace was returned", state["hint"])
         self.assertEqual(state["settings"]["object_filter"], "all")
 
     def test_run_job_requires_selection(self) -> None:
@@ -609,7 +607,6 @@ class AnalysisPresenterTests(unittest.TestCase):
                     "dataset_id": DATASET,
                     "include_reports": False,
                     "include_other_workspaces": False,
-                    "include_personal": True,
                     "refresh": True,
                 },
                 lambda _line: None,
@@ -620,7 +617,7 @@ class AnalysisPresenterTests(unittest.TestCase):
         self.assertEqual(kwargs["dataset_id"], DATASET)
         self.assertFalse(kwargs["include_reports"])
         self.assertFalse(kwargs["include_other_workspaces"])
-        self.assertTrue(kwargs["include_personal"])
+        self.assertNotIn("include_personal", kwargs)
         self.assertTrue(kwargs["refresh"])
         self.assertIsNotNone(kwargs["session"])
         self.assertEqual(payload["dataset"]["id"], DATASET)
@@ -630,7 +627,7 @@ class AnalysisPresenterTests(unittest.TestCase):
         with self.assertRaises(ExtractionError) as ctx:
             presenter.export({"dataset_id": DATASET}, self.store)
         self.assertIn("No analysis results", str(ctx.exception))
-        self.assertIn("not saved", str(ctx.exception))
+        self.assertIn("server session", str(ctx.exception))
 
     def test_export_writes_result_template(self) -> None:
         target = self.root / "hasil.xlsx"
@@ -1366,9 +1363,8 @@ class AnalysisEndpointTests(unittest.TestCase):
         self.store = SettingsStore(
             self.root / "settings.json", registry_reader=lambda: {}
         )
-        self.store.set_shared_db_local(str(self.root / "shared" / "bi_tools.db"))
         use_user(self.store)
-        self.store.set_lineage_db(self.root / "katalog.db")
+        install_workspace_directory(self.store.auth(), [])
         self.app = create_app(settings_store=self.store, web_root=web)
         self.client = TestClient(self.app)
 

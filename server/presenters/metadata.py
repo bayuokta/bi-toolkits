@@ -14,8 +14,6 @@ from typing import Any, Mapping
 from core.auth import EntraTokens, fabric_provider
 from core.errors import ExtractionError
 from core.jobs import run_metadata_job
-from core.lineage_service import workspace_detail
-from core.lineage_store import DEFAULT_DB  # noqa: F401 - kompatibilitas pemanggil lama
 from core.paths import outputs_dir
 from core.pbix import PbixSourceInfo, detect_pbix_source
 from core.requests import (
@@ -25,10 +23,10 @@ from core.requests import (
     split_scope,
 )
 from core.xmla_client import list_instances, workspace_endpoint
+from core.workspace_directory import get_workspace
 
 from .. import settings as keys
 from ..settings_store import SettingsStore
-from ..shared_db import active_database_path
 from .service_picker import (
     is_paginated,
     report_label,
@@ -149,11 +147,9 @@ def pbix_payload(path: str) -> dict[str, Any]:
 
 
 def workspaces_payload(store: SettingsStore) -> dict[str, Any]:
-    """Workspace dari katalog SQLite (hasil sinkronisasi)."""
-    database = str(active_database_path(store))
-    options, _duplicates, hint = workspace_picklist(database)
+    """Workspace live dari Power BI REST (akun yang sedang login)."""
+    options, _duplicates, hint = workspace_picklist(store)
     return {
-        "database": database,
         "hint": hint,
         "workspaces": [
             {
@@ -186,16 +182,15 @@ def contents_payload(
         raise ExtractionError("No workspace selected.")
     principal = store.auth()
     principal.validate()
-    database = str(active_database_path(store))
-    option = workspace_detail(database, workspace)
+    option = get_workspace(principal, workspace)
     if option is None:
         raise ExtractionError(
-            "Workspace is not in the SQLite catalog. Run workspace catalog sync "
-            "in Settings, then reload the list."
+            "Workspace was not found in your accessible workspaces. "
+            "Reload the list and try again."
         )
     if not option.name:
         raise ExtractionError("Empty workspace name; cannot build the XMLA endpoint.")
-    _options, duplicates, _hint = workspace_picklist(database)
+    _options, duplicates, _hint = workspace_picklist(store)
     endpoint = workspace_endpoint("myorg", option.name, option.workspace_id, disambiguate=option.name in duplicates)
     payload = workspace_contents(
         principal, workspace, datasets=bool(datasets), reports=bool(reports)

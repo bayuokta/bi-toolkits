@@ -132,18 +132,6 @@ import {
   setBatchMode
 } from "./js/views/metadata-tsd.js";
 import {
-  applyLineageZoom,
-  lineageExport,
-  lineageExportImage,
-  lineageLayout,
-  lineageLoadState,
-  lineageOpen,
-  lineageRenderDetail,
-  lineageRenderGraph,
-  lineageSearch,
-  lineageSelectNode,
-  lineageSetDepth,
-  lineageSetDirection,
   partitionCloseDialog,
   partitionConfirmProcess,
   partitionLoadDatasets,
@@ -154,9 +142,8 @@ import {
   partitionSelectTable,
   partitionSetAllOpen,
   partitionToggleAll,
-  partitionToggleTable,
-  setLineageZoom
-} from "./js/views/partitions-lineage.js";
+  partitionToggleTable
+} from "./js/views/partitions.js";
 
 
 
@@ -246,26 +233,6 @@ function setSource(source) {
     renderRunAction();
   }
 
-
-  function snapshotStatusText(snapshot) {
-    if (snapshot.error) return "Copy failed: " + snapshot.error;
-    if (!snapshot.exists) {
-      return snapshot.configured
-        ? "The shared snapshot has not been copied yet."
-        : "No shared snapshot configured.";
-    }
-    var text = "Snapshot " + (localDateTime(snapshot.generated_at) || "-") +
-      " · local cache " + (localDateTime(snapshot.local_mtime) || "-");
-    if (snapshot.source_mtime) {
-      text += " · source " + localDateTime(snapshot.source_mtime);
-    }
-    if (snapshot.stale) {
-      text += snapshot.auto
-        ? " · source is newer, refreshing on next access"
-        : " · source is newer, use Refresh now";
-    }
-    return text;
-  }
 
   function showSettingsTab(name) {
     $$("#view-pengaturan .tabs [role='tab']").forEach(function (tab) {
@@ -384,7 +351,6 @@ function savePreference(part, payload) {
     if (!state.formDirty) {
       $("#rlsUsername").value = data.rls.username;
       $("#rlsRoles").value = data.rls.roles;
-      $("#dbPath").value = data.paths.lineage_db;
     }
     $("#authStatus").textContent = (data.auth.status) || "";
     $("#authStatus").className = "helper";
@@ -399,25 +365,6 @@ function savePreference(part, payload) {
     );
     $("#signIn").disabled = data.auth.signed_in;
     $("#signOut").disabled = !data.auth.signed_in;
-    if (data.snapshot) {
-      $("#snapshotSource").value = data.snapshot.source || "";
-      $("#snapshotLocal").value = data.snapshot.local || "";
-      $("#snapshotAuto").checked = data.snapshot.auto !== false;
-      $("#snapshotStatus").textContent = snapshotStatusText(data.snapshot);
-      var snapshotTone = "idle";
-      var snapshotLabel = "Not configured";
-      if (data.snapshot.error) {
-        snapshotTone = "warn";
-        snapshotLabel = "Copy failed";
-      } else if (data.snapshot.exists && data.snapshot.stale) {
-        snapshotTone = "warn";
-        snapshotLabel = "Stale";
-      } else if (data.snapshot.exists) {
-        snapshotTone = "ok";
-        snapshotLabel = "Loaded";
-      }
-      setChip($("#snapshotChip"), snapshotTone, snapshotLabel);
-    }
     $("#connResult").textContent = (data.auth.status);
     $("#showConsole").checked = data.ui.show_console;
     if ($("#checkUpdatesToggle")) {
@@ -430,29 +377,6 @@ function savePreference(part, payload) {
     if (!state.updateChecked && data.ui.check_updates !== false) {
       loadUpdateCheck(false);
     }
-  }
-
-  function renderCatalogStatus(data) {
-    setChip(
-      $("#syncChip"),
-      data.tone === "ok" ? "ok" : (data.tone === "error" ? "error" : "idle"),
-      data.tone === "ok" ? "In sync" : (data.tone === "error" ? "Problem" : "Not in sync")
-    );
-    $("#syncStatus").textContent = (data.text) || "No saved workspace catalog";
-    $("#catalogCount").textContent = data.selectable
-      ? fmtInt(data.selectable)
-      : (data.total ? fmtInt(data.total) : "-");
-    $("#catalogCount").title = data.total
-      ? data.total + " workspaces saved"
-      : "No catalog yet";
-    $("#catalogSync").textContent = data.last_sync || "-";
-  }
-
-  function loadCatalogStatus() {
-    if (!apiReady()) return;
-    api().get("/api/catalog/status").then(renderCatalogStatus).catch(function (error) {
-      addLog("Catalog status could not be read: " + error.message, "warn");
-    });
   }
 
 function openOutput(which) {
@@ -585,14 +509,12 @@ function browseRow(name, target, isDir, selected) {
     connectSessionLog();
     loadSystem();
     loadSettings();
-    loadCatalogStatus();
     loadOutputs();
     loadInstances();
     loadWorkspaces();
     loadTsdState();
     analysisLoad();
     partitionLoadState();
-    lineageLoadState();
   }
 
   // -- ekstraksi metadata -------------------------------------------------
@@ -889,7 +811,6 @@ function browseRow(name, target, isDir, selected) {
       analysisRender();
     });
     $("#includeOther").addEventListener("change", analysisSavePrefs);
-    $("#includePersonal").addEventListener("change", analysisSavePrefs);
 
     $("#searchAnalyze").addEventListener("input", function () {
       state.analysisQueries[state.analysisTab] = $("#searchAnalyze").value;
@@ -1752,148 +1673,6 @@ function browseRow(name, target, isDir, selected) {
       analysisSetTab(tabs[index].getAttribute("data-analysis-tab"));
     });
 
-    $("#dirUpstream").addEventListener("click", function () {
-      lineageSetDirection("upstream");
-    });
-    $("#dirDownstream").addEventListener("click", function () {
-      lineageSetDirection("downstream");
-    });
-    $("#depthMinus").addEventListener("click", function () {
-      lineageSetDepth(-1);
-    });
-    $("#depthPlus").addEventListener("click", function () {
-      lineageSetDepth(1);
-    });
-    $("#lineageZoomIn").addEventListener("click", function () {
-      setLineageZoom((state.lineageZoom || 1) * 1.25);
-    });
-    $("#lineageZoomOut").addEventListener("click", function () {
-      setLineageZoom((state.lineageZoom || 1) / 1.25);
-    });
-    $("#lineageZoomReset").addEventListener("click", function () {
-      state.lineagePanX = 0;
-      state.lineagePanY = 0;
-      setLineageZoom(1);
-    });
-
-    var lineageSvg = $("#lineageSvg");
-    lineageSvg.addEventListener("pointerdown", function (event) {
-      if (event.button !== 0) return;
-      state.lineageDrag = {
-        x: event.clientX, y: event.clientY,
-        panX: state.lineagePanX || 0, panY: state.lineagePanY || 0,
-        pointerId: event.pointerId, moved: false
-      };
-    });
-    lineageSvg.addEventListener("pointermove", function (event) {
-      var drag = state.lineageDrag;
-      if (!drag) return;
-      var dx = event.clientX - drag.x;
-      var dy = event.clientY - drag.y;
-      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
-      if (!drag.moved) {
-        drag.moved = true;
-        lineageSvg.setPointerCapture(drag.pointerId);
-        lineageSvg.classList.add("is-panning");
-      }
-      var rect = lineageSvg.getBoundingClientRect();
-      var baseWidth = state.lineageBaseWidth || 780;
-      var baseHeight = state.lineageBaseHeight || 280;
-      var zoom = state.lineageZoom || 1;
-      var scaleX = rect.width ? (baseWidth / zoom) / rect.width : 1;
-      var scaleY = rect.height ? (baseHeight / zoom) / rect.height : 1;
-      state.lineagePanX = drag.panX - dx * scaleX;
-      state.lineagePanY = drag.panY - dy * scaleY;
-      var limitX = baseWidth * 0.8;
-      var limitY = baseHeight * 0.8;
-      state.lineagePanX = Math.max(-limitX, Math.min(limitX, state.lineagePanX));
-      state.lineagePanY = Math.max(-limitY, Math.min(limitY, state.lineagePanY));
-      applyLineageZoom();
-    });
-    function endLineageDrag(event) {
-      if (!state.lineageDrag) return;
-      var moved = state.lineageDrag.moved;
-      var pointerId = state.lineageDrag.pointerId;
-      state.lineageDrag = null;
-      lineageSvg.classList.remove("is-panning");
-      if (lineageSvg.hasPointerCapture(pointerId)) {
-        lineageSvg.releasePointerCapture(pointerId);
-      }
-      if (moved) {
-        state.lineageJustDragged = true;
-        window.setTimeout(function () { state.lineageJustDragged = false; }, 0);
-      }
-    }
-    lineageSvg.addEventListener("pointerup", endLineageDrag);
-    lineageSvg.addEventListener("pointercancel", endLineageDrag);
-    $("#visualLineage").addEventListener("click", function () {
-      state.visual = !state.visual;
-      $("#lineageLayout").classList.toggle("is-visual", state.visual);
-      $("#visualLineage").setAttribute("aria-pressed", String(state.visual));
-      toast((state.visual ? "Lineage visual mode on" : "Lineage visual mode off"));
-    });
-    $("#exportCsv").addEventListener("click", lineageExport);
-    $("#exportSvg").addEventListener("click", function () {
-      lineageExportImage("svg");
-    });
-    $("#exportPng").addEventListener("click", function () {
-      lineageExportImage("png");
-    });
-    $("#lineageNodeType").addEventListener("change", function () {
-      state.lineageNodeType = getSelectValue("lineageNodeType") || "";
-      lineageRenderGraph();
-    });
-
-    $("#lineageSearchBtn").addEventListener("click", lineageSearch);
-    $("#lineageSearch").addEventListener("keydown", function (event) {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        lineageSearch();
-      }
-    });
-    $("#lineageSearch").addEventListener("input", function () {
-      if (state.lineageSearchTimer) window.clearTimeout(state.lineageSearchTimer);
-      state.lineageSearchTimer = window.setTimeout(function () {
-        state.lineageSearchTimer = null;
-        lineageSearch();
-      }, 450);
-    });
-    $("#lineageWorkspace").addEventListener("input", function () {
-      if (state.lineageSearchTimer) window.clearTimeout(state.lineageSearchTimer);
-      state.lineageSearchTimer = window.setTimeout(function () {
-        state.lineageSearchTimer = null;
-        lineageSearch();
-      }, 450);
-    });
-    $("#lineageType").addEventListener("change", lineageSearch);
-    $("#lineageResults").addEventListener("click", function (event) {
-      var item = event.target.closest(".result-item");
-      if (!item) return;
-      lineageOpen(item.dataset.id);
-    });
-    $("#lineageLayer").addEventListener("click", function (event) {
-      if (state.lineageJustDragged) {
-        state.lineageJustDragged = false;
-        return;
-      }
-      var node = event.target.closest(".node");
-      if (!node) return;
-      lineageSelectNode(node.dataset.id);
-    });
-    $("#lineageLayer").addEventListener("dblclick", function (event) {
-      var node = event.target.closest(".node");
-      if (!node) return;
-      lineageOpen(node.dataset.id);
-      toast("Lineage root updated");
-    });
-    $("#lineageLayer").addEventListener("keydown", function (event) {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      var node = event.target.closest(".node");
-      if (!node) return;
-      event.preventDefault();
-      lineageSelectNode(node.dataset.id);
-    });
-
     $$("#view-pengaturan .tabs [role='tab']").forEach(function (tab) {
       tab.addEventListener("click", function () {
         showSettingsTab(tab.dataset.tab);
@@ -1937,65 +1716,7 @@ function browseRow(name, target, isDir, selected) {
       }).catch(reportError);
     });
 
-    $("#saveSnapshot").addEventListener("click", function () {
-      savePreference("shared-db", {
-        source: $("#snapshotSource").value.trim(),
-        auto_download: $("#snapshotAuto").checked
-      }).then(function (data) {
-        if (!data) return;
-        renderSettings(data);
-        toast("Snapshot source saved");
-      });
-    });
-    $("#snapshotAuto").addEventListener("change", function () {
-      savePreference("shared-db", {
-        source: $("#snapshotSource").value.trim(),
-        auto_download: $("#snapshotAuto").checked
-      }).then(function (data) {
-        if (data) toast($("#snapshotAuto").checked
-          ? "Automatic snapshot refresh enabled"
-          : "Automatic snapshot refresh disabled");
-      });
-    });
-    $("#downloadSnapshot").addEventListener("click", function () {
-      api().post("/api/settings/snapshot/download", {}).then(function (data) {
-        return api().get("/api/settings").then(function (settings) {
-          renderSettings(settings);
-          toast("Snapshot downloaded");
-          return data;
-        });
-      }).catch(reportError);
-    });
-    $("#pickSnapshot").addEventListener("click", function () {
-      openFilePicker($("#snapshotSource").value, ".db", function (path) {
-        $("#snapshotSource").value = path;
-        savePreference("shared-db", {
-          source: path,
-          auto_download: $("#snapshotAuto").checked
-        }).then(function (data) {
-          if (data) renderSettings(data);
-        });
-      });
-    });
-
-    $("#saveDb").addEventListener("click", function () {
-      savePreference("paths", { lineage_db: $("#dbPath").value }).then(function (data) {
-        if (!data) return;
-        state.formDirty = false;
-        renderSettings(data);
-        toast("Database path saved");
-      });
-    });
-    $("#pickDb").addEventListener("click", function () {
-      openFolderPicker(parentDir($("#dbPath").value), function (folder) {
-        var target = folder.replace(/[\\/]+$/, "") + "\\bi_tools.db";
-        $("#dbPath").value = target;
-        savePreference("paths", { lineage_db: target }).then(function (data) {
-          if (data) toast("Database path saved");
-        });
-      });
-    });
-    ["rlsUsername", "rlsRoles", "dbPath"].forEach(function (id) {
+    ["rlsUsername", "rlsRoles"].forEach(function (id) {
       var field = $("#" + id);
       if (!field) return;
       field.addEventListener("input", function () {
@@ -2090,7 +1811,6 @@ function browseRow(name, target, isDir, selected) {
 
 configureFiles({ browse: browseFolder });
 configureNav({
-  lineage: lineageLoadState,
   partitions: partitionLoadState,
   compare: compareLoadState,
   backup: backupLoadState,
@@ -2098,7 +1818,6 @@ configureNav({
 });
 configureJobs({
   inspectTsd: inspectTsd,
-  loadCatalogStatus: loadCatalogStatus,
   loadSettings: loadSettings
 });
 

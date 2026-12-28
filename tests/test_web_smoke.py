@@ -35,7 +35,6 @@ VIEWS = {
     "analisa": "Semantic model analysis",
     "table-sources": "Table sources",
     "compare": "Compare model",
-    "lineage": "Lineage",
     "backup": "Backup and Restore",
     "partisi": "Semantic model partitions",
     "pengaturan": "Settings",
@@ -97,7 +96,6 @@ class WebSmokeTests(unittest.TestCase):
         store = SettingsStore(root / "settings.json", registry_reader=lambda: {})
         store.reset_session()
         store.set("ui/check_updates", False)
-        store.set_lineage_db(root / "data" / "missing.db")
 
         cls.port = free_port()
         cls.token = new_token()
@@ -305,7 +303,7 @@ class WebSmokeTests(unittest.TestCase):
         page.evaluate(
             """async (rows) => {
                 const { state } = await import('/js/core/state.js');
-                const view = await import('/js/views/partitions-lineage.js');
+                const view = await import('/js/views/partitions.js');
                 state.partitions = { partitions: rows, loaded_at: '2026-11-22T00:00:00' };
                 state.partitionLoaded = true;
                 state.partitionSelected = {};
@@ -851,28 +849,17 @@ class WebSmokeTests(unittest.TestCase):
             "() => document.querySelectorAll('#cmpDiffSource .diff-line').length === 405"
         )
 
-    def test_settings_snapshot_auto_refresh_controls(self) -> None:
-        """Panel snapshot punya toggle auto-refresh dan tombol Refresh now."""
+    def test_settings_has_no_catalog_or_snapshot_controls(self) -> None:
+        """Pengaturan tinggal Credentials, Appearance, tanpa snapshot/catalog DB."""
 
         page = self.open_page()
         self.show_view(page, "pengaturan")
-        page.click("#tab-katalog")
-        self.assertTrue(page.is_visible("#snapshotAuto"))
-        self.assertTrue(page.is_checked("#snapshotAuto"))
-        self.assertIn("Refresh now", page.inner_text("#downloadSnapshot"))
-        note = page.inner_text("#set-katalog .note")
-        self.assertIn("refreshes it automatically", note)
-
-        with page.expect_request(
-            re.compile(r".*/api/settings/shared-db$")
-        ) as disabled:
-            page.uncheck("#snapshotAuto")
-        self.assertFalse(disabled.value.post_data_json["auto_download"])
-        with page.expect_request(
-            re.compile(r".*/api/settings/shared-db$")
-        ) as enabled:
-            page.check("#snapshotAuto")
-        self.assertTrue(enabled.value.post_data_json["auto_download"])
+        self.assertEqual(page.locator("#tab-katalog").count(), 0)
+        self.assertEqual(page.locator("#set-katalog").count(), 0)
+        self.assertEqual(page.locator("#snapshotSource").count(), 0)
+        self.assertEqual(page.locator("#dbPath").count(), 0)
+        self.assertTrue(page.is_visible("#tab-kredensial"))
+        self.assertTrue(page.is_visible("#tab-tampilan"))
 
     def test_interface_is_english_only(self) -> None:
         page = self.open_page()

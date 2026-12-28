@@ -46,7 +46,7 @@ pekerjaan pada UI web tidak perlu membaca seluruh file JS.
 | `web\js\views\analysis-export.js` | Ekspor halaman Analisa: lineage, dependensi, objek JSON/XLSX, uses, seluruh tab, Mermaid. |
 | `web\js\views\compare.js` | Halaman Compare model: picker sumber/target, job compare read-only, tree hasil, detail TMDL/TMSL persis, options dialog, validate/export/script. |
 | `web\js\views\metadata-tsd.js` | Generate TSD: source, auto scope, instance/workspace, picker, workbooks-only/batch, payload, render TSD, capture/cache, sidecar, preview. |
-| `web\js\views\partitions-lineage.js` | Halaman Partisi dan Lineage SQLite: inventory/refresh, tabel partisi, pencarian, grafik lineage, ekspor. |
+| `web\js\views\partitions.js` | Halaman Partisi: inventory/refresh, tabel partisi bergrup, dialog konfirmasi. Halaman Lineage SQLite sudah dihapus. |
 | `web\js\views\backup.js` | Halaman **Backup and Restore**: tab Backup (multi-select model/report) dan Restore (pilih ZIP, validasi, create/overwrite). |
 | `web\ARCHITECTURE.md` | Dokumen ini. |
 
@@ -68,7 +68,7 @@ perubahan `server\app.py` atau `packaging\bi_tools.spec`.
 - `stroke`/`fill` tetap `currentColor` + `fill="none"` di elemen `<svg>`, sehingga
   tema dan warna baris berlaku otomatis. Jangan menaruh `stroke`/`fill` di `<symbol>`.
 - Jangan menambah path SVG inline baru di `index.html` atau view. Pengecualian:
-  kanvas grafik (`relGraphSvg`, `lineageSvg`, `analysisLineageSvg`) dan dokumen SVG
+  kanvas grafik (`relGraphSvg`, `analysisLineageSvg`) dan dokumen SVG
   hasil ekspor lineage, yang memang menggambar sendiri.
 - `tests\test_web_icons.py` menjaga agar semua `#i-…` teresolusi, sprite sama dengan
   manifest, tidak ada ikon yatim, dan tidak ada sumber ikon eksternal/CDN.
@@ -82,10 +82,9 @@ perubahan `server\app.py` atau `packaging\bi_tools.spec`.
 - `init()` (bagian bawah `app.js`): memasang event listener, memanggil
   `initComboEvents()`, `enhanceAllSelects()`, `applyTheme()`,
   `applyMotion()`, `setSource()`, lalu `renderLog()` dan `analysisRender()`.
-- `bootstrap()`: memuat system/settings/catalog/outputs/instances/workspaces,
-  state TSD, analisa, partisi, dan lineage.
+- `bootstrap()`: memuat system/settings/outputs/instances/workspaces, state TSD, analisa, dan partisi.
 - `showView(name)`: menampilkan `#view-<name>`, mengatur `aria-current`,
-  `applyWorkflowPhases()`, lalu memuat state lineage/partisi/compare/backup/table-sources bila perlu. Halaman `table-sources` diinisialisasi lazy lewat hook `nav.js` (`tableSourcesInit`).
+  `applyWorkflowPhases()`, lalu memuat state partisi/compare/backup/table-sources bila perlu. Halaman `table-sources` diinisialisasi lazy lewat hook `nav.js` (`tableSourcesInit`).
 
 ## Peta `app.js` (core, preferensi, event wiring)
 
@@ -146,19 +145,13 @@ Modul ini memanggil helper UI lintas view lewat impor langsung dari
 `js/core/api.js`, `ui.js`, `jobs.js`, `nav.js`, dan `files.js`; tidak ada lagi
 objek `app` global.
 
-## Peta `js\views\partitions-lineage.js`
+## Peta `js\views\partitions.js`
 
 Partisi: `partitionLoadState`, `partitionLoadDatasets`, `partitionLoadInventory`,
 `partitionApply`, `partitionRender`, `partitionGroups`, `partitionGroupSummary`,
 `partitionGroupRow`, `partitionItemRow`, `partitionToggleTable`,
 `partitionSelectTable`, `partitionSetAllOpen`, `partitionToggleAll`,
 `partitionOpenConfirm`, `partitionConfirmProcess`, `partitionCloseDialog`.
-
-Lineage SQLite: `lineageLoadState`, `lineageSearch`, `lineageOpen`,
-`lineageSelectNode`, `lineageRenderGraph`, `lineageRenderDetail`,
-`lineageLayout`, `lineageVisibleNodes`, `lineageSvgDocument`,
-`lineageExport`, `lineageExportImage`, `lineageZoomBy`, `lineageApplyZoom`,
-`lineageSetDirection`, `lineageSetDepth`, `setLineageZoom`.
 
 Helper node bersama: `clipLabel`, `lineageTypeName`, `nodeHue`,
 `nodeIconMarkup`, `nodeTypeLabel`.
@@ -167,7 +160,7 @@ Helper node bersama: `clipLabel`, `lineageTypeName`, `nodeHue`,
 
 `renderSettings`, `showSettingsTab`, `savePreference`, `testToken`,
 sign-in/sign-out (`/api/settings/sign-in`, `/api/settings/sign-out`),
-snapshot sumber/unduh (`/api/settings/shared-db`, `/api/settings/snapshot/download`).
+(snapshot/catalog database sudah dihapus; Pengaturan hanya akun 365, RLS, cakupan, dan tampilan.)
 Job admin `syncCatalog`/`runScan` tetap ada untuk mode service/uji.
 
 ## Peta `js\views\backup.js`
@@ -309,9 +302,6 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
   `analysisRaw*`.
 - Relationships: `relView`, `relSelected`, `relZoom`, `relPanX`, `relPanY`,
   `relDrag`, `relGraphBaseWidth`, `relGraphBaseHeight`.
-- Lineage SQLite: `lineageData`, `lineageGraph`, `lineageNodesLive`,
-  `lineageHasDb`, `lineageQuery`, `lineageZoom`, `lineagePanX`, `lineagePanY`,
-  `lineageNodeType`, `lineageLayout`.
 - Partisi: `partitions`, `partitionLoaded`, `partitionSelected`,
   `partitionOpen`, `partitionRunning`, `partitionStateLoaded`.
 - Picker: `pickDir`, `pickFile`, `pickKind`, `pickExt`, `pickCallback`.
@@ -319,7 +309,7 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
 ## Konvensi DOM
 
 - View: `#view-ekstraksi`, `#view-analisa`, `#view-partisi`,
-  `#view-pengaturan`, `#view-lineage`; navigasi `data-view`.
+  `#view-pengaturan`; navigasi `data-view`.
 - Alur TSD: `#metaSteps` (fase `extract`/`shots`/`document`), `#tsdLock`,
   `#runExtractLabel`, `#shotTarget`, `#shotEnabled` (header),
   `#extractionOnly`/`#scopeRow` (Workbooks only), `#advancedOptions`,
@@ -332,7 +322,7 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
 - Lineage dialog: semua id berawalan `analysisLineage*` (mis.
   `#analysisLineageDialog`, `#analysisLineageCanvasWrap`,
   `#expandLineageGraph`) agar tidak bentrok dengan halaman Lineage.
-- Halaman Lineage: id `#lineage*`; kanvas SVG dan detail node.
+- Halaman Lineage SQLite sudah dihapus (lihat `docs/ARCHITECTURE_CHANGES.md`); lineage kolom/measure hanya dialog Analisa (`#analysisLineage*`).
 - Dialog berkas: `#folderDialog`, `#folderPathInput`, `#chooseFolder`.
 
 ## Bahasa

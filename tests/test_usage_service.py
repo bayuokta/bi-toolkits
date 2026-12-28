@@ -16,20 +16,11 @@ from core.auth import ServicePrincipal
 from core.column_stats import ColumnStat, FunctionStat, MeasureStat, ModelStats, TableStat
 from core.errors import ExtractionError
 from core.fabric_api import PBIR, DefinitionPart, ReportDefinition
-from core.lineage_service import database_summary, workspace_options
-from core.lineage_store import (
-    close_quietly,
-    connect,
-    initialize as initialize_lineage,
-    save_workspaces,
-)
 from core.model import LiveModel
-from core.report_catalog import save_report_catalog
 from core.report_usage import ReportUsage, UsageRecord
-from core.analysis_snapshot import load_snapshot, snapshot_from_connection
+from core.analysis_snapshot import snapshot_from_connection
 from core.analysis_workbook import write_workbook
 from core.usage_service import (
-    prepare_analysis_database,
     STATUS_BLOCKER,
     STATUS_UNKNOWN,
     STATUS_UNUSED,
@@ -42,6 +33,7 @@ from core.usage_service import (
     FunctionAnalysis,
     MeasureAnalysis,
     ModelReference,
+    ReportDiscovery,
     ReportEntry,
     ScanCounters,
     analyze_dataset,
@@ -63,6 +55,8 @@ from core.usage_service import (
     verdict,
 )
 from core.usage_store import (
+    close_quietly,
+    connect_memory,
     field_usage,
     initialize,
     reports as stored_reports,
@@ -157,29 +151,6 @@ def definition(*, prop: str = "Customer") -> ReportDefinition:
             for path, body in payload.items()
         ),
     )
-
-
-class PrepareAnalysisDatabaseTests(unittest.TestCase):
-    def test_database_gets_lineage_schema(self) -> None:
-        """Cache analisa dan katalog lineage berbagi satu database yang valid."""
-
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "bi_tools.db"
-            conn = prepare_analysis_database(path)
-            try:
-                tables = {
-                    row["name"]
-                    for row in conn.execute(
-                        "SELECT name FROM sqlite_master WHERE type = 'table'"
-                    )
-                }
-            finally:
-                conn.close()
-            self.assertIn("nodes", tables)
-            self.assertIn("usage_report", tables)
-            summary = database_summary(path)
-            self.assertTrue(summary.readable)
-            self.assertEqual(workspace_options(path), [])
 
 
 class FormatTests(unittest.TestCase):
@@ -300,142 +271,86 @@ class VerdictTests(unittest.TestCase):
 
 
 class DiscoverReportsTests(unittest.TestCase):
-    def test_catalog_snapshot_is_used(self) -> None:
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        database = Path(temp.name) / "data" / "bi_tools.db"
-        conn = connect(database)
-        try:
-            initialize_lineage(conn)
-            save_report_catalog(
-                conn,
-                [
-                    {
-                        "id": "r1",
-                        "name": "Report A",
-                        "workspaceId": "ws-other",
-                        "datasetId": "ds",
-                        "format": "PBIR",
-                    },
-                    {
-                        "id": "r2",
-                        "name": "Paginated",
-                        "workspaceId": "ws",
-                        "datasetId": "ds",
-                        "reportType": "PaginatedReport",
-                    },
-                ],
-            )
-        finally:
-            close_quietly(conn)
+    DATASET = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    WS = "11111111-2222-3333-4444-555555555555"
+
+    def payload(self):
+        others = "99999999-8888-7777-6666-555555555555"
+        return {
+            "items": [
+                {"id": "r1", "displayName": "Report A", "type": "Report", "workspaceId": self.WS},
+                {"id": "r2", "displayName": "Paginated", "type": "PaginatedReport", "workspaceId": self.WS},
+                {"id": "r3", "displayName": "Other WS", "type": "Report", "workspaceId": others},
+                {"id": "m1", "displayName": "Model", "type": "Model", "workspaceId": self.WS},
+                {"id": "r-unrelated", "displayName": "No relation", "type": "Report", "workspaceId": self.WS},
+            ],
+            "relations": [
+                {"itemId": "r1", "dependentOnItemId": self.DATASET},
+                {"itemId": "r2", "dependentOnItemId": self.DATASET},
+                {"itemId": "r3", "dependentOnItemId": self.DATASET},
+                {"itemId": "m1", "dependentOnItemId": self.DATASET},
+                {"itemId": "r-unrelated", "dependentOnItemId": "other-dataset"},
+            ],
+            "workspaces": [
+                {"id": self.WS, "displayName": "Workspace A"},
+                {"id": others, "displayName": "Workspace B"},
+            ],
+        }
+
+    def test_fabric_downstream_parses_direct_reports(self) -> None:
         principal = ServicePrincipal.from_values("t", "c", "s")
-        with patch("core.analysis_scan.PowerBILineageClient") as client_cls:
-            client = client_cls.return_value
-            client.reports_in_group.return_value = []
-            entries, method, notes = discover_reports(
-                principal, dataset_id="ds", workspace_id="ws", database=database
-            )
+        discovery = discover_reports(
+            principal,
+            dataset_id=self.DATASET,
+            workspace_id=self.WS,
+            relations_fetcher=lambda _ws, _ds: self.payload(),
+        )
 
-        self.assertEqual(method, "catalog")
-        self.assertEqual(sorted(entry.report_id for entry in entries), ["r1", "r2"])
-        paginated = next(entry for entry in entries if entry.report_id == "r2")
-        self.assertEqual(paginated.report_format, "RDL")
-        self.assertFalse(paginated.supported)
-        self.assertTrue(any("snapshot" in note for note in notes))
-        client.close.assert_called_once()
+        self.assertIsInstance(discovery, ReportDiscovery)
+        self.assertEqual(discovery.method, "fabric-downstream")
+        self.assertTrue(discovery.complete)
+        self.assertEqual([e.report_id for e in discovery.entries], ["r3", "r2", "r1"])
+        by_id = {e.report_id: e for e in discovery.entries}
+        self.assertEqual(by_id["r1"].workspace_name, "Workspace A")
+        self.assertEqual(by_id["r3"].workspace_name, "Workspace B")
+        self.assertEqual(by_id["r2"].report_format, FORMAT_RDL)
+        self.assertFalse(by_id["r2"].supported)
+        self.assertNotIn("m1", by_id)
+        self.assertNotIn("r-unrelated", by_id)
 
-    def test_workspace_failure_falls_back_to_lineage(self) -> None:
+    def test_fabric_downstream_can_limit_to_model_workspace(self) -> None:
         principal = ServicePrincipal.from_values("t", "c", "s")
-        error = ApiError("GET groups/ws/reports gagal (HTTP 403)", status_code=403)
-        with patch("core.analysis_scan.PowerBILineageClient") as client_cls, patch(
-            "core.analysis_scan.reports_using_dataset"
-        ) as lineage:
-            client = client_cls.return_value
-            client.reports_in_group.side_effect = error
-            lineage.return_value = [
-                {"report_id": "r2", "name": "Report B", "workspace_id": "ws-x"}
-            ]
-            entries, method, notes = discover_reports(
-                principal, dataset_id="ds", workspace_id="ws"
-            )
+        discovery = discover_reports(
+            principal,
+            dataset_id=self.DATASET,
+            workspace_id=self.WS,
+            include_other_workspaces=False,
+            relations_fetcher=lambda _ws, _ds: self.payload(),
+        )
+        self.assertEqual(sorted(e.report_id for e in discovery.entries), ["r1", "r2"])
 
-        self.assertEqual(method, "workspace")
-        self.assertEqual([entry.report_id for entry in entries], ["r2"])
-        self.assertEqual(entries[0].source, "lineage")
-        self.assertTrue(any("could not be read" in note for note in notes))
-
-    def test_workspace_only_skips_admin_and_lineage(self) -> None:
+    def test_fabric_downstream_failure_marks_incomplete(self) -> None:
         principal = ServicePrincipal.from_values("t", "c", "s")
-        with patch("core.analysis_scan.PowerBILineageClient") as client_cls, patch(
-            "core.analysis_scan.reports_using_dataset"
-        ) as lineage:
-            client = client_cls.return_value
-            client.reports_in_group.return_value = [
-                {"id": "r1", "name": "Report A", "datasetId": "ds", "format": "PBIR"}
-            ]
-            entries, method, _notes = discover_reports(
-                principal,
-                dataset_id="ds",
-                workspace_id="ws",
-                include_other_workspaces=False,
-            )
 
-        self.assertEqual(method, "workspace")
-        self.assertEqual([entry.report_id for entry in entries], ["r1"])
-        lineage.assert_not_called()
+        def failing(_ws: str, _ds: str):
+            raise ApiError("GET relations/downstream gagal (HTTP 403)", status_code=403)
 
-    def test_personal_workspace_is_marked_from_catalog(self) -> None:
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        database = Path(temp.name) / "data" / "bi_tools.db"
-        conn = connect(database)
-        try:
-            initialize_lineage(conn)
-            save_workspaces(
-                conn,
-                "sync-1",
-                [
-                    {
-                        "id": "pws",
-                        "name": "PersonalWorkspace User",
-                        "state": "Active",
-                        "type": "PersonalGroup",
-                    }
-                ],
-            )
-            save_report_catalog(
-                conn,
-                [
-                    {
-                        "id": "r1",
-                        "name": "My Report",
-                        "workspaceId": "pws",
-                        "datasetId": "ds",
-                        "format": "PBIR",
-                    }
-                ],
-            )
-        finally:
-            close_quietly(conn)
-        principal = ServicePrincipal.from_values("t", "c", "s")
-        with patch("core.analysis_scan.PowerBILineageClient") as client_cls:
-            client = client_cls.return_value
-            client.reports_in_group.return_value = []
-            entries, _method, _notes = discover_reports(
-                principal, dataset_id="ds", workspace_id="ws", database=database
-            )
-
-        self.assertTrue(entries[0].personal)
-        self.assertEqual(entries[0].workspace_name, "PersonalWorkspace User")
+        discovery = discover_reports(
+            principal,
+            dataset_id=self.DATASET,
+            workspace_id=self.WS,
+            relations_fetcher=failing,
+        )
+        self.assertEqual(discovery.entries, [])
+        self.assertEqual(discovery.method, "fabric-downstream")
+        self.assertFalse(discovery.complete)
+        self.assertTrue(any("failed" in note for note in discovery.notes))
 
 
 class ScanReportsTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.conn = connect(Path(self._tmp.name) / "data" / "bi_tools.db")
+        self.conn = connect_memory()
         self.addCleanup(lambda: close_quietly(self.conn))
-        initialize(self.conn)
         self.entries = [
             ReportEntry(
                 report_id="r1",
@@ -463,7 +378,7 @@ class ScanReportsTests(unittest.TestCase):
         self.assertEqual((first.scanned, first.skipped), (1, 0))
         self.assertEqual((second.scanned, second.skipped), (0, 1))
 
-    def test_modified_report_is_rescanned(self) -> None:
+    def test_modified_at_does_not_invalidate_session_cache(self) -> None:
         self.scan()
         changed = [
             ReportEntry(
@@ -477,7 +392,8 @@ class ScanReportsTests(unittest.TestCase):
 
         counters = self.scan(entries=changed)
 
-        self.assertEqual(counters.scanned, 1)
+        self.assertEqual(counters.scanned, 0)
+        self.assertEqual(counters.skipped, 1)
 
     def test_refresh_forces_rescan(self) -> None:
         self.scan()
@@ -509,8 +425,7 @@ class ScanReportsTests(unittest.TestCase):
         rows = field_usage(self.conn, "ds")
         self.assertIn("Customer", {row["field_name"] for row in rows})
 
-    def test_personal_workspace_is_skipped_by_default(self) -> None:
-        calls: list[str] = []
+    def test_workspace_name_is_stored_without_personal_filter(self) -> None:
         entries = [
             ReportEntry(
                 report_id="r-personal",
@@ -519,18 +434,14 @@ class ScanReportsTests(unittest.TestCase):
                 report_format="PBIR",
                 modified_at="2026-01-01T00:00:00Z",
                 workspace_name="PersonalWorkspace User",
-                workspace_type="PersonalGroup",
             )
         ]
 
-        counters = self.scan(entries=entries, loader=lambda e: calls.append(e.report_id))
+        counters = self.scan(entries=entries)
 
-        self.assertEqual(counters.personal, 1)
-        self.assertEqual(counters.scanned, 0)
-        self.assertEqual(calls, [])
-        from core.usage_store import report_cache
-
-        self.assertEqual(report_cache(self.conn, "ds")["r-personal"]["status"], "personal")
+        self.assertEqual(counters.scanned, 1)
+        self.assertEqual(counters.personal, 0)
+        self.assertEqual(stored_reports(self.conn, "ds")[0]["workspace_name"], "PersonalWorkspace User")
 
     def test_app_report_is_skipped(self) -> None:
         calls: list[str] = []
@@ -552,24 +463,6 @@ class ScanReportsTests(unittest.TestCase):
         from core.usage_store import report_cache
 
         self.assertEqual(report_cache(self.conn, "ds")["r-app"]["status"], "app")
-
-    def test_personal_workspace_can_be_included(self) -> None:
-        entries = [
-            ReportEntry(
-                report_id="r-personal",
-                name="My Report",
-                workspace_id="pws",
-                report_format="PBIR",
-                modified_at="2026-01-01T00:00:00Z",
-                workspace_name="PersonalWorkspace User",
-                workspace_type="PersonalGroup",
-            )
-        ]
-
-        counters = self.scan(entries=entries, include_personal=True)
-
-        self.assertEqual(counters.scanned, 1)
-        self.assertEqual(counters.personal, 0)
 
     def test_inaccessible_report_is_cached_for_a_day(self) -> None:
         def failing(_entry):
@@ -2176,7 +2069,6 @@ class AnalyzeDatasetSessionTests(unittest.TestCase):
                     dataset_id="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
                     dataset_name="Model Uji",
                     principal=ServicePrincipal("t", "c", "s"),
-                    database=database,
                     include_reports=False,
                     session=session,
                 )
@@ -2227,13 +2119,88 @@ class AnalyzeDatasetSessionTests(unittest.TestCase):
         session.close()
 
 
+    def test_report_discovery_failure_keeps_analysis_but_marks_coverage_incomplete(self) -> None:
+        column = ColumnStat(
+            table="Dim",
+            column="Name",
+            column_id=1,
+            column_type="Data",
+            data_type="Text",
+            format_string="",
+            display_folder="",
+            is_hidden=False,
+            is_calculated=False,
+            sort_by_column="",
+            expression="",
+            size_data_bytes=100,
+            size_hierarchy_bytes=50,
+            rows=10,
+            size_dictionary_bytes=25,
+        )
+        table = TableStat(
+            table="Dim",
+            column_count=1,
+            rows=10,
+            size_data_bytes=100,
+            size_hierarchy_bytes=50,
+            size_dictionary_bytes=25,
+        )
+        model_stats = ModelStats(
+            model_name="Model Uji",
+            compatibility_level=1600,
+            last_update="",
+            columns=[column],
+            tables=[table],
+            segment_bytes=0,
+            artifact_bytes=0,
+        )
+
+        class Client:
+            def query(self, _name: str) -> list[dict]:
+                return []
+
+            def close(self) -> None:
+                pass
+
+        session = connect_memory()
+        self.addCleanup(lambda: close_quietly(session))
+        with patch("core.usage_service.open_client", return_value=Client()), patch(
+            "core.usage_service.LiveModel", return_value=object()
+        ), patch(
+            "core.usage_service.read_model_stats", return_value=model_stats
+        ), patch(
+            "core.usage_service.read_model_metadata", return_value={}
+        ), patch(
+            "core.usage_service.model_references", return_value={}
+        ), patch(
+            "core.usage_service.measure_references", return_value={}
+        ):
+            result = analyze_dataset(
+                workspace_id="11111111-2222-3333-4444-555555555555",
+                workspace_name="Workspace Uji",
+                dataset_id="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                dataset_name="Model Uji",
+                principal=ServicePrincipal("t", "c", "s"),
+                include_reports=True,
+                reports_provider=lambda: ReportDiscovery(
+                    [], "fabric-downstream", ["Fabric downstream failed"], complete=False
+                ),
+                session=session,
+            )
+
+        self.assertTrue(result.reports_included)
+        self.assertFalse(result.coverage_complete)
+        self.assertEqual(result.method, "fabric-downstream")
+        self.assertEqual(result.columns[0].status, STATUS_UNKNOWN)
+        self.assertEqual(result.reports, [])
+
+
 class SnapshotTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.db = Path(self._tmp.name) / "data" / "bi_tools.db"
-        conn = connect(self.db)
-        try:
+        self.conn = connect_memory()
+        self.addCleanup(lambda: close_quietly(self.conn))
+        conn = self.conn
+        if True:
             initialize(conn)
             stats_value = stats()
             save_columns(conn, "ds", stats_value.columns)
@@ -2339,11 +2306,9 @@ class SnapshotTests(unittest.TestCase):
                     "coverage": "1 report · 1 dipindai",
                 },
             )
-        finally:
-            close_quietly(conn)
 
     def test_snapshot_restores_sizes_usage_and_verdicts(self) -> None:
-        result = load_snapshot(self.db, "ds")
+        result = snapshot_from_connection(self.conn, "ds")
 
         self.assertIsNotNone(result)
         assert result is not None
@@ -2370,7 +2335,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(result.functions[0].status, STATUS_UNUSED)
 
     def test_snapshot_restores_measures(self) -> None:
-        result = load_snapshot(self.db, "ds")
+        result = snapshot_from_connection(self.conn, "ds")
 
         self.assertIsNotNone(result)
         assert result is not None
@@ -2383,19 +2348,13 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(helper.model_refs[0].source_measure, "Total")
 
     def test_missing_snapshot_returns_none(self) -> None:
-        self.assertIsNone(load_snapshot(self.db, "lain"))
-        self.assertIsNone(
-            load_snapshot(Path(self._tmp.name) / "tidak-ada.db", "ds")
-        )
+        self.assertIsNone(snapshot_from_connection(self.conn, "lain"))
 
 
 class AnalysisHelperTests(unittest.TestCase):
     def test_save_report_helper_is_reusable(self) -> None:
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        conn = connect(Path(temp.name) / "data" / "db.sqlite")
+        conn = connect_memory()
         self.addCleanup(lambda: close_quietly(conn))
-        initialize(conn)
         save_report(
             conn,
             report_id="r1",

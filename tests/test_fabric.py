@@ -621,3 +621,36 @@ class ServiceReportJobTests(unittest.TestCase):
                 self.assertEqual(len(workbook.sheet_names), 13)
         self.assertEqual(len(client.requests), 1)
         self.assertFalse(client.closed)
+
+class DownstreamRelationsTests(unittest.TestCase):
+    def test_get_downstream_relations_uses_beta_endpoint(self) -> None:
+        payload = {
+            "items": [{"id": REPORT, "displayName": "Report", "type": "Report"}],
+            "relations": [],
+            "workspaces": [],
+        }
+
+        class Session:
+            def __init__(self):
+                self.calls = []
+
+            def request(self, method, url, headers=None, timeout=0, **kwargs):
+                self.calls.append((method, url, dict(kwargs)))
+                return FakeResponse(200, payload)
+
+            def close(self):
+                pass
+
+        session = Session()
+        client = FabricReportClient(DummyTokens(), session=session)
+        data = client.get_downstream_relations(WORKSPACE, REPORT)
+        self.assertEqual(data, payload)
+        method, url, kwargs = session.calls[0]
+        self.assertEqual(method, "GET")
+        self.assertTrue(
+            url.endswith(
+                f"/v1/workspaces/{WORKSPACE}/items/{REPORT}/relations/downstream"
+            )
+        )
+        self.assertEqual(kwargs["params"], {"beta": "true"})
+        client.close()

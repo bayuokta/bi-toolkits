@@ -11,12 +11,9 @@ from __future__ import annotations
 
 import argparse
 import sys
-from dataclasses import replace
-from pathlib import Path
 
 from core.auth import ServicePrincipal
 from core.errors import ExtractionError
-from core.lineage_store import DEFAULT_DB
 from core.best_practice import build_best_practice
 from core.model_health import build_health
 from core.requests import AnalysisRequest
@@ -27,8 +24,8 @@ from core.usage_service import (
     discover_reports,
     format_bytes,
     output_file_name,
-    resolve_names,
 )
+from core.workspace_directory import resolve_names
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -41,21 +38,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--workspace-id", required=True, help="Workspace ID (GUID).")
     parser.add_argument("--dataset-id", required=True, help="Semantic model ID (GUID).")
-    parser.add_argument("--workspace-name", help="Workspace name (default: SQLite catalog).")
-    parser.add_argument("--dataset-name", help="Semantic model name (default: SQLite catalog).")
+    parser.add_argument(
+        "--workspace-name",
+        help="Workspace name (default: resolved live from Power BI REST).",
+    )
+    parser.add_argument(
+        "--dataset-name",
+        help="Semantic model name (default: resolved live from Power BI REST).",
+    )
     parser.add_argument("--out", help="Output workbook path (default: Analysis_<name>_<id8>.xlsx).")
-    parser.add_argument("--db", help=f"Database SQLite (default: {DEFAULT_DB}).")
     parser.add_argument(
         "--workspace-only",
         action="store_true",
-        help="Only reports in the dataset workspace; do not use the cross-workspace admin API.",
-    )
-    parser.add_argument(
-        "--include-personal",
-        action="store_true",
         help=(
-            "Include reports in My Workspace (personal). Skipped by default because "
-            "the service principal has no access there."
+            "Only reports in the dataset workspace (filter the Fabric downstream "
+            "relations by workspace)."
         ),
     )
     parser.add_argument("--refresh", action="store_true", help="Force download of all report definitions.")
@@ -81,59 +78,61 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _names(args: argparse.Namespace) -> tuple[str, str]:
+def _names(args: argparse.Namespace, principal: ServicePrincipal) -> tuple[str, str]:
     workspace_name = str(args.workspace_name or "").strip()
     dataset_name = str(args.dataset_name or "").strip()
     if workspace_name and dataset_name:
         return workspace_name, dataset_name
-    database = Path(args.db) if args.db else DEFAULT_DB
-    from_catalog_ws, from_catalog_ds = resolve_names(
-        database, args.workspace_id, args.dataset_id
-    )
-    return workspace_name or from_catalog_ws, dataset_name or from_catalog_ds
+    try:
+        live_workspace, live_dataset = resolve_names(
+            principal, args.workspace_id, args.dataset_id
+        )
+    except ExtractionError as exc:
+        raise ExtractionError(
+            f"{exc} Provide --workspace-name and --dataset-name explicitly "
+            "if this identity cannot list workspaces."
+        ) from exc
+    return workspace_name or live_workspace, dataset_name or live_dataset
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
+        principal = ServicePrincipal.from_env()
+        principal.validate()
+        workspace_name, dataset_name = _names(args, principal)
         request = AnalysisRequest(
             workspace_id=args.workspace_id,
             dataset_id=args.dataset_id,
+            workspace_name=workspace_name,
+            dataset_name=dataset_name,
             output=args.out,
-            database=args.db,
             include_other_workspaces=not args.workspace_only,
-            include_personal=args.include_personal,
             include_reports=not args.model_only,
             refresh=args.refresh,
             max_reports=args.max_reports,
             scan_workers=args.scan_workers,
         )
-        principal = ServicePrincipal.from_env()
-        workspace_name, dataset_name = _names(args)
-        request = replace(
-            request, workspace_name=workspace_name, dataset_name=dataset_name
-        )
 
         if args.list_reports:
-            entries, method, notes = discover_reports(
+            discovery = discover_reports(
                 principal,
                 dataset_id=request.dataset_id,
                 workspace_id=request.workspace_id,
                 include_other_workspaces=request.include_other_workspaces,
-                database=request.database or DEFAULT_DB,
                 log=print,
             )
-            print(f"List source    : {method}")
-            print(f"Report count   : {len(entries)}")
-            for index, entry in enumerate(entries, start=1):
+            print(f"List source    : {discovery.method}")
+            print(f"Report count   : {len(discovery.entries)}")
+            for index, entry in enumerate(discovery.entries, start=1):
                 status = "" if entry.supported else "  [not analyzed]"
                 print(
                     f"  {index:3d}. {entry.label}  {entry.report_format or '?'}"
                     f"{status}"
                 )
-            for note in notes:
+            for note in discovery.notes:
                 print(f"NOTE: {note}")
-            return 0
+            return 0 if discovery.complete else 1
 
         result = analyze_dataset(
             **request.to_run_kwargs(),

@@ -29,7 +29,6 @@ class SettingsStoreTests(unittest.TestCase):
                 "auth/tenant_id": "tenant",
                 "auth/client_id": "client",
                 "auth/client_secret": "secret",
-                "catalog/include_personal": "true",
                 "tsd/screenshot_scale": "2",
                 "tsd/draft": "false",
                 "extraction/scope": "model",
@@ -37,7 +36,6 @@ class SettingsStoreTests(unittest.TestCase):
         )
 
         self.assertEqual(store.get_str(keys.AUTH_TENANT_KEY), "tenant")
-        self.assertTrue(store.get_bool(keys.SETTINGS_CATALOG_INCLUDE_PERSONAL_KEY))
         self.assertEqual(store.get_int(keys.SETTINGS_TSD_SHOT_SCALE_KEY), 2)
         self.assertFalse(store.get_bool(keys.SETTINGS_TSD_DRAFT_KEY))
         self.assertTrue(store.get_bool(MIGRATION_FLAG))
@@ -45,18 +43,16 @@ class SettingsStoreTests(unittest.TestCase):
         self.assertEqual(payload["version"], 1)
         self.assertTrue(payload["values"][MIGRATION_FLAG])
 
-    def test_legacy_lineage_keys_fill_new_groups(self) -> None:
+    def test_legacy_lineage_tenant_fills_auth_group(self) -> None:
         store = self.store(
             {
                 "lineage/tenant_id": "t-old",
                 "lineage/client_id": "c-old",
                 "lineage/client_secret": "s-old",
-                "lineage/db_path": r"D:\data\bi_tools.db",
             }
         )
 
         self.assertEqual(store.get_str(keys.AUTH_TENANT_KEY), "t-old")
-        self.assertEqual(store.lineage_db(), r"D:\data\bi_tools.db")
 
     def test_existing_json_wins_over_registry(self) -> None:
         first = self.store({"auth/tenant_id": "lama"})

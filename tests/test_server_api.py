@@ -42,7 +42,6 @@ class ApiTestCase(unittest.TestCase):
         self.store = SettingsStore(
             self.root / "settings.json", registry_reader=lambda: {}
         )
-        self.store.set_shared_db_local(str(self.root / "shared" / "bi_tools.db"))
         self.app = create_app(
             settings_store=self.store,
             web_root=self.web,
@@ -91,23 +90,6 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json()["ui"]["check_updates"])
 
-    def test_save_paths_rejects_relative(self) -> None:
-        response = self.client.put(
-            "/api/settings/paths", json={"lineage_db": "data/bi_tools.db"}
-        )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("absolut", response.json()["detail"])
-
-    def test_save_paths_accepts_absolute_and_empty(self) -> None:
-        target = self.root / "lain.db"
-        response = self.client.put(
-            "/api/settings/paths", json={"lineage_db": str(target)}
-        )
-        self.assertEqual(response.json()["paths"]["lineage_db"], str(target))
-
-        response = self.client.put("/api/settings/paths", json={"lineage_db": ""})
-        self.assertTrue(response.json()["paths"]["lineage_db"].endswith("bi_tools.db"))
-
     def test_ui_validation_and_save(self) -> None:
         bad = self.client.put("/api/settings/ui", json={"theme": "neon"})
         self.assertEqual(bad.status_code, 400)
@@ -138,12 +120,6 @@ class ApiTestCase(unittest.TestCase):
         body = self.client.get("/api/settings").json()["extraction"]
         self.assertEqual(body["scope_local"], "report")
         self.assertEqual(body["scope_service"], "report")
-
-    def test_catalog_status_without_database(self) -> None:
-        self.store.set_lineage_db(self.root / "tidak-ada.db")
-        body = self.client.get("/api/catalog/status").json()
-        self.assertEqual(body["tone"], "idle")
-        self.assertIn("No saved workspace catalog", body["text"])
 
     def test_files_browse_root_and_folder(self) -> None:
         roots = self.client.get("/api/files/browse").json()

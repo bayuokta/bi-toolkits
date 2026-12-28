@@ -186,14 +186,14 @@ def export(payload: Mapping[str, Any], store: SettingsStore) -> dict[str, Any]:
     if session is None:
         raise ExtractionError(
             "No analysis results for this dataset yet. Run the analysis first "
-            "(results are not saved to the database)."
+            "(results are kept in this server session only and are lost on restart)."
         )
     with session.lock:
         result = _session_snapshot(session, dataset_id)
     if result is None:
         raise ExtractionError(
             "No analysis results for this dataset yet. Run the analysis first "
-            "(results are not saved to the database)."
+            "(results are kept in this server session only and are lost on restart)."
         )
     text = str(payload.get("output") or "").strip().strip('"')
     if text:

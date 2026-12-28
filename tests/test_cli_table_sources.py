@@ -109,7 +109,6 @@ class CliTableSourcesTests(unittest.TestCase):
                     "--workspace-name", "Workspace",
                     "--dataset-name", "Model",
                     "--out", str(self.out),
-                    "--db", str(self.root / "missing.db"),
                 ]
             )
         self.assertEqual(code, 0)
@@ -156,7 +155,7 @@ class CliTableSourcesTests(unittest.TestCase):
                 self.closed = True
 
         with patch(
-            "cli.table_sources.PowerBILineageClient",
+            "cli.table_sources.PowerBIClient",
             FakeLineageClient,
         ), patch(
             "core.table_sources_service.analyze_dataset",
@@ -200,14 +199,14 @@ class CliTableSourcesTests(unittest.TestCase):
 
     def test_unresolved_names_return_error_without_calling_analyze(self) -> None:
         with patch(
-            "core.table_sources_service.analyze_dataset"
-        ) as analyze:
+            "core.table_sources_service.resolve_names",
+            side_effect=cli.ExtractionError("Workspace was not found"),
+        ), patch("core.table_sources_service.analyze_dataset") as analyze:
             code, _stdout, stderr = self._run(
                 [
                     "--workspace-id", WORKSPACE,
                     "--dataset-id", DATASET,
                     "--out", str(self.out),
-                    "--db", str(self.root / "missing.db"),
                 ]
             )
         self.assertEqual(code, 2)

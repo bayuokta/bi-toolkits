@@ -1,17 +1,15 @@
-"""Daftar report pemakai dataset dan scan definisi (cache) untuk analisa.
+"""Daftar report pemakai dataset (Fabric downstream) dan scan definisi.
 
-Modul ini menemukan report (admin ``$filter=datasetId``, cadangan
-``reports_in_group`` + lineage), memutuskan report mana yang perlu
-diunduh ulang, dan menjalankan scan definisi paralel dengan
-``getDefinition``. Tanpa menulis file di luar SQLite sesi.
+Report candidates diambil dari Fabric REST beta ``relations/downstream`` untuk
+dataset yang dianalisa. Tidak ada Admin API dan tidak ada database: cache
+definisi report hanya hidup di koneksi SQLite ``:memory:`` milik sesi analisa.
 """
 
 from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from .analysis_common import Log, Progress
 
@@ -30,10 +28,6 @@ from .usage_store import mark_reports_inactive, report_cache, save_report
 from .api import ApiError
 from .auth import EntraTokens, fabric_provider
 from .errors import ExtractionError
-from .lineage_api import PowerBILineageClient
-from .lineage_service import reports_using_dataset
-from .report_catalog import catalog_reports
-from .lineage_store import DEFAULT_DB
 from .report_usage import scan_definition
 from .xmla_client import XmlaError
 
@@ -52,6 +46,7 @@ INACCESSIBLE_STATUSES = {401, 403, 404}
 INACCESSIBLE_RETRY_HOURS = 24
 
 DEFINITION_POLL_WAIT = 1.0
+
 
 def _silent(message: str) -> None:
     """Log default: tidak menampilkan apa pun."""
@@ -130,27 +125,41 @@ class ReportEntry:
         return f"{self.name or self.report_id} ({self.report_id[:8]})"
 
 
-def _entry_from_rest(row: dict[str, Any], *, source: str) -> ReportEntry | None:
-    report_id = str(row.get("id") or row.get("report_id") or "").strip()
+def _entry_from_downstream(
+    item: dict[str, Any],
+    *,
+    workspace_names: dict[str, str],
+    source: str = "fabric-relations",
+) -> ReportEntry | None:
+    report_id = str(item.get("id") or "").strip()
     if not report_id:
         return None
-    report_type = str(row.get("reportType") or "")
-    report_format = normalize_report_format(row.get("format"))
-    if report_type == "PaginatedReport":
-        report_format = FORMAT_RDL
+    item_type = str(item.get("type") or "")
+    workspace_id = str(
+        item.get("workspaceId")
+        or item.get("workspace_id")
+        or ""
+    ).strip()
+    report_format = FORMAT_RDL if item_type == "PaginatedReport" else ""
     return ReportEntry(
         report_id=report_id,
-        name=str(row.get("name") or ""),
-        workspace_id=str(
-            row.get("workspaceId")
-            or row.get("workspace_id")
-            or row.get("datasetWorkspaceId")
-            or ""
-        ),
+        name=str(item.get("displayName") or item.get("name") or ""),
+        workspace_id=workspace_id,
         report_format=report_format,
-        modified_at=str(row.get("modifiedDateTime") or row.get("modified_at") or ""),
+        modified_at="",
         source=source,
+        workspace_name=workspace_names.get(workspace_id, ""),
     )
+
+
+@dataclass(frozen=True)
+class ReportDiscovery:
+    """Hasil pencarian report downstream untuk satu dataset."""
+
+    entries: list[ReportEntry]
+    method: str
+    notes: list[str]
+    complete: bool = True
 
 
 def discover_reports(
@@ -159,97 +168,90 @@ def discover_reports(
     dataset_id: str,
     workspace_id: str,
     include_other_workspaces: bool = True,
-    database: Path | str = DEFAULT_DB,
     log: Log = _silent,
-) -> tuple[list[ReportEntry], str, list[str]]:
-    """Daftar report pemakai dataset dari workspace, katalog, dan lineage.
+    relations_fetcher: Callable[[str, str], dict[str, Any]] | None = None,
+) -> ReportDiscovery:
+    """Daftar report downstream langsung sebuah dataset lewat Fabric REST beta.
 
-    Admin API hanya dipakai program sync; fungsi ini tidak pernah memanggil
-    endpoint administratif Power BI.
+    Memakai satu-satunya sumber B: ``relations/downstream``. Tidak ada fallback
+    Admin API maupun REST publik. Kegagalan API mengembalikan daftar kosong
+    dengan ``complete=False`` supaya pemanggil tidak mengklaim kolom aman
+    dihapus dari cakupan parsial.
     """
     notes: list[str] = []
-    client = PowerBILineageClient(principal, log=log)
-    entries: dict[str, ReportEntry] = {}
-    method = "workspace"
     try:
-        try:
-            workspace_reports = client.reports_in_group(workspace_id)
-        except ApiError as exc:
-            workspace_reports = []
-            notes.append(
-                f"Workspace report list could not be read ({exc.status_code}); "
-                "using the catalog snapshot."
+        if relations_fetcher is not None:
+            data = relations_fetcher(workspace_id, dataset_id)
+        else:
+            tokens = EntraTokens(principal)
+            client = FabricReportClient(fabric_provider(tokens), log=log)
+            try:
+                data = client.get_downstream_relations(workspace_id, dataset_id)
+            finally:
+                client.close()
+        if not isinstance(data, dict):
+            raise ExtractionError(
+                "The Fabric downstream relations response is not a JSON object."
             )
-            log(notes[-1])
-        for row in workspace_reports:
-            if str(row.get("datasetId") or "") != dataset_id:
-                continue
-            entry = _entry_from_rest(row, source="workspace")
-            if entry:
-                entries.setdefault(entry.report_id, entry)
-        if include_other_workspaces:
-            for row in catalog_reports(database, dataset_id):
-                entry = _entry_from_rest(
-                    {
-                        "id": row.get("report_id"),
-                        "workspaceId": row.get("workspace_id"),
-                        "name": row.get("name"),
-                        "reportType": row.get("report_type"),
-                        "format": row.get("report_format"),
-                        "modifiedDateTime": row.get("modified_at"),
-                    },
-                    source="catalog",
-                )
-                if entry and entry.report_id not in entries:
-                    entries[entry.report_id] = entry
-                    method = "catalog"
-            if entries:
-                notes.append(
-                    "The report list uses the synced snapshot and lineage; "
-                    "new reports or recent changes may not be visible."
-                )
-            for row in reports_using_dataset(database, dataset_id):
-                entry = _entry_from_rest(row, source="lineage")
-                if entry and entry.report_id not in entries:
-                    entries[entry.report_id] = entry
-    finally:
-        client.close()
-    ordered = sorted(entries.values(), key=lambda item: (item.name, item.report_id))
-    ordered = _with_workspace_info(ordered, database)
-    personal = sum(1 for entry in ordered if entry.personal)
-    if personal:
-        log(
-            f"Reports in My Workspace (personal): {personal}; skipped by default "
-            "because the service principal has no access there."
-        )
-    return ordered, method, notes
+    except Exception as exc:  # noqa: BLE001 - jangan hentikan analisa model
+        message = f"Fabric downstream report discovery failed: {exc}"
+        notes.append(message)
+        log(message)
+        return ReportDiscovery([], "fabric-downstream", notes, complete=False)
 
+    workspace_names: dict[str, str] = {}
+    for row in data.get("workspaces") or []:
+        if not isinstance(row, dict):
+            continue
+        wid = str(row.get("id") or row.get("objectId") or "").strip()
+        name = str(row.get("displayName") or row.get("name") or "")
+        if wid:
+            workspace_names[wid] = name
 
-def _with_workspace_info(
-    entries: list[ReportEntry], database: Path | str
-) -> list[ReportEntry]:
-    """Lengkapi nama + tipe workspace dari katalog SQLite."""
-    from .lineage_service import workspace_detail
+    items: dict[str, dict[str, Any]] = {}
+    for row in data.get("items") or []:
+        if isinstance(row, dict):
+            item_id = str(row.get("id") or "").strip().casefold()
+            if item_id:
+                items[item_id] = row
 
-    cache: dict[str, tuple[str, str]] = {}
-    enriched: list[ReportEntry] = []
-    for entry in entries:
-        workspace_id = entry.workspace_id
-        if workspace_id not in cache:
-            option = workspace_detail(database, workspace_id) if workspace_id else None
-            cache[workspace_id] = (
-                option.name if option else "",
-                option.type if option else "",
-            )
-        name, kind = cache[workspace_id]
-        enriched.append(
-            replace(
-                entry,
-                workspace_name=name,
-                workspace_type=kind,
-            )
-        )
-    return enriched
+    dataset_key = str(dataset_id or "").strip().casefold()
+    direct_ids: set[str] = set()
+    for row in data.get("relations") or []:
+        if not isinstance(row, dict):
+            continue
+        dependent = str(row.get("dependentOnItemId") or "").strip().casefold()
+        if dependent != dataset_key:
+            continue
+        item_id = str(row.get("itemId") or "").strip().casefold()
+        if item_id:
+            direct_ids.add(item_id)
+
+    entries: dict[str, ReportEntry] = {}
+    for item_id in direct_ids:
+        item = items.get(item_id)
+        if not item:
+            continue
+        entry = _entry_from_downstream(item, workspace_names=workspace_names)
+        if entry is None:
+            continue
+        if entry.report_format == FORMAT_RDL and str(item.get("type")) != "PaginatedReport":
+            continue
+        if (
+            not include_other_workspaces
+            and workspace_id
+            and entry.workspace_id.casefold() != str(workspace_id).casefold()
+        ):
+            continue
+        # Hanya report; Model/Dashboard/tipe Fabric lain tidak dipindai.
+        if str(item.get("type") or "") not in ("Report", "PaginatedReport"):
+            continue
+        entries.setdefault(entry.report_id, entry)
+
+    ordered = sorted(
+        entries.values(), key=lambda item: (item.name.casefold(), item.report_id)
+    )
+    return ReportDiscovery(ordered, "fabric-downstream", notes, complete=True)
 
 
 @dataclass
@@ -293,24 +295,23 @@ def scan_reports(
     table_names: Iterable[str],
     refresh: bool = False,
     max_reports: int | None = None,
-    include_personal: bool = False,
     definition_loader: Callable[[ReportEntry], ReportDefinition] | None = None,
     scan_workers: int = 1,
     log: Log = _silent,
     progress: Progress | None = None,
     should_stop: Callable[[], bool] | None = None,
 ) -> ScanCounters:
-    """Unduh + scan report yang baru/berubah, simpan ke SQLite.
+    """Unduh + scan report yang baru/berubah, simpan ke SQLite sesi.
 
-    Report di My Workspace (``PersonalGroup``) dilewati kecuali
-    ``include_personal=True``. Report yang ditolak 401/403/404 dicatat
-    ``inaccessible`` dan tidak dicoba ulang selama
+    Cache hanya hidup di koneksi :memory: milik sesi: report yang sudah
+    berstatus ``ok`` tidak diunduh ulang kecuali ``refresh=True``. Report yang
+    ditolak 401/403/404 dicatat ``inaccessible`` dan tidak dicoba ulang selama
     ``INACCESSIBLE_RETRY_HOURS`` kecuali ``refresh=True``.
 
     ``scan_workers`` > 1 mengunduh definisi beberapa report sekaligus.
-    Penulisan SQLite, log, progress, dan urutan hasil tetap di thread utama,
-    jadi isi database sama dengan mode serial. ``max_reports`` membatasi jumlah
-    unduhan yang dijadwalkan, termasuk yang di-prefetch.
+    Penulisan SQLite, log, progress, dan urutan hasil tetap di thread utama.
+    ``max_reports`` membatasi jumlah unduhan yang dijadwalkan, termasuk yang
+    di-prefetch.
     """
     counters = ScanCounters(total=len(entries))
     cache = {} if refresh else report_cache(conn, dataset_id)
@@ -336,20 +337,12 @@ def scan_reports(
     def should_fetch(candidate: ReportEntry) -> bool:
         if not budget_left():
             return False
-        if candidate.personal and not include_personal:
-            return False
         if candidate.is_app:
             return False
         if not candidate.supported:
             return False
         cached = cache.get(candidate.report_id)
-        if (
-            cached
-            and not refresh
-            and cached.get("status") == "ok"
-            and str(cached.get("modified_at") or "") == candidate.modified_at
-            and candidate.modified_at
-        ):
+        if cached and not refresh and cached.get("status") == "ok":
             return False
         if (
             cached
@@ -403,28 +396,12 @@ def scan_reports(
             log("Analysis stopped at user request.")
             break
         fill_prefetch(index)
-        if entry.personal and not include_personal:
-            save_report(
-                conn,
-                report_id=entry.report_id,
-                workspace_id=entry.workspace_id,
-                dataset_id=dataset_id,
-                name=entry.name,
-                report_format=entry.report_format,
-                modified_at=entry.modified_at,
-                status="personal",
-                message=(
-                    "Skipped: report is in My Workspace (personal) and is not accessible "
-                    "to the service principal."
-                ),
-            )
-            counters.personal += 1
-            continue
         if entry.is_app:
             save_report(
                 conn,
                 report_id=entry.report_id,
                 workspace_id=entry.workspace_id,
+                workspace_name=entry.workspace_name,
                 dataset_id=dataset_id,
                 name=entry.name,
                 report_format=entry.report_format,
@@ -438,13 +415,7 @@ def scan_reports(
             counters.app += 1
             continue
         cached = cache.get(entry.report_id)
-        if (
-            cached
-            and not refresh
-            and cached.get("status") == "ok"
-            and str(cached.get("modified_at") or "") == entry.modified_at
-            and entry.modified_at
-        ):
+        if cached and not refresh and cached.get("status") == "ok":
             counters.skipped += 1
             continue
         if (
@@ -464,6 +435,7 @@ def scan_reports(
                 conn,
                 report_id=entry.report_id,
                 workspace_id=entry.workspace_id,
+                workspace_name=entry.workspace_name,
                 dataset_id=dataset_id,
                 name=entry.name,
                 report_format=FORMAT_RDL,
@@ -509,6 +481,7 @@ def scan_reports(
                     conn,
                     report_id=entry.report_id,
                     workspace_id=entry.workspace_id,
+                    workspace_name=entry.workspace_name,
                     dataset_id=dataset_id,
                     name=entry.name,
                     report_format=entry.report_format,
@@ -529,6 +502,7 @@ def scan_reports(
                     conn,
                     report_id=entry.report_id,
                     workspace_id=entry.workspace_id,
+                    workspace_name=entry.workspace_name,
                     dataset_id=dataset_id,
                     name=entry.name,
                     report_format=entry.report_format,
@@ -546,6 +520,7 @@ def scan_reports(
                 conn,
                 report_id=entry.report_id,
                 workspace_id=entry.workspace_id,
+                workspace_name=entry.workspace_name,
                 dataset_id=dataset_id,
                 name=entry.name,
                 report_format=entry.report_format,
@@ -563,6 +538,7 @@ def scan_reports(
                 conn,
                 report_id=entry.report_id,
                 workspace_id=entry.workspace_id,
+                workspace_name=entry.workspace_name,
                 dataset_id=dataset_id,
                 name=entry.name,
                 report_format=entry.report_format,
@@ -583,6 +559,7 @@ def scan_reports(
                 conn,
                 report_id=entry.report_id,
                 workspace_id=entry.workspace_id,
+                workspace_name=entry.workspace_name,
                 dataset_id=dataset_id,
                 name=entry.name,
                 report_format=usage.report_format or entry.report_format,
@@ -599,6 +576,7 @@ def scan_reports(
             conn,
             report_id=entry.report_id,
             workspace_id=entry.workspace_id,
+            workspace_name=entry.workspace_name,
             dataset_id=dataset_id,
             name=entry.name,
             report_format=entry.report_format,

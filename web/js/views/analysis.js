@@ -252,7 +252,7 @@ import {
       analysisRender();
       return data;
     }).catch(function (error) {
-      addLog("Analysis catalog could not be read: " + error.message, "warn");
+      addLog("Workspaces could not be loaded: " + error.message, "warn");
     });
   }
 

@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import tempfile
+import sqlite3
 import unittest
-from pathlib import Path
 
 from core.column_stats import ColumnStat
-from core.lineage_store import close_quietly, connect
 from core.report_usage import ReportMeasure, ReportUsage, UsageRecord
 from core.usage_store import (
+    close_quietly,
     columns,
+    connect_memory,
     field_usage,
     initialize,
     last_run,
@@ -52,12 +52,8 @@ def record(field: str) -> UsageRecord:
 
 class UsageStoreTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.db = Path(self._tmp.name) / "data" / "bi_tools.db"
-        self.conn = connect(self.db)
+        self.conn = connect_memory()
         self.addCleanup(lambda: close_quietly(self.conn))
-        initialize(self.conn)
 
     def save(self, name: str = "Report A") -> None:
         save_report(
@@ -760,8 +756,8 @@ class UsageStoreTests(unittest.TestCase):
         self.assertEqual(rows[0]["entry_key"], "Table:Dates")
 
     def test_m_query_legacy_table_is_migrated(self) -> None:
-        legacy = Path(self._tmp.name) / "legacy.db"
-        conn = connect(legacy)
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
         self.addCleanup(lambda: close_quietly(conn))
         conn.executescript(
             """

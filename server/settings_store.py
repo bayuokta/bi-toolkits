@@ -35,8 +35,6 @@ BOOL_KEYS = frozenset(
         "settings/org_migrated_v2",
         keys.SETTINGS_MIGRATED_KEY,
         MIGRATION_FLAG,
-        keys.SETTINGS_CATALOG_INCLUDE_PERSONAL_KEY,
-        keys.SHARED_DB_AUTO_KEY,
         keys.SETTINGS_TSD_DRAFT_KEY,
         keys.SETTINGS_TSD_EXPAND_KEY,
         keys.SETTINGS_TSD_SHOTS_KEY,
@@ -44,7 +42,6 @@ BOOL_KEYS = frozenset(
         keys.SETTINGS_TSD_DECORATIVE_KEY,
         keys.SETTINGS_TSD_AUTO_INSTALL_KEY,
         keys.SETTINGS_ANALYSIS_OTHER_WS_KEY,
-        keys.SETTINGS_ANALYSIS_PERSONAL_KEY,
         keys.SETTINGS_ANALYSIS_SORT_DESC_KEY,
         keys.SETTINGS_ANALYSIS_UNUSED_ONLY_KEY,
         keys.SETTINGS_UI_MOTION_KEY,
@@ -241,10 +238,7 @@ class SettingsStore:
             for key, value in raw.items()
             if value is not None
         }
-        for legacy, current in (
-            (keys.LINEAGE_TENANT_KEY, keys.AUTH_TENANT_KEY),
-            (keys.LINEAGE_DB_KEY, keys.PATHS_LINEAGE_DB_KEY),
-        ):
+        for legacy, current in ((keys.LINEAGE_TENANT_KEY, keys.AUTH_TENANT_KEY),):
             old_value = migrated.get(legacy)
             if old_value not in (None, "") and migrated.get(current) in (None, ""):
                 migrated[current] = old_value
@@ -308,24 +302,6 @@ class SettingsStore:
         session.configure(self.get_str(keys.AUTH_TENANT_KEY))
         return session
 
-    def shared_db_source(self) -> str:
-        return self.get_str(keys.SHARED_DB_SOURCE_KEY)
-
-    def set_shared_db_source(self, value: str) -> None:
-        self.set(keys.SHARED_DB_SOURCE_KEY, (value or "").strip())
-
-    def shared_db_local(self) -> str:
-        return self.get_str(keys.SHARED_DB_LOCAL_KEY)
-
-    def set_shared_db_local(self, value: str) -> None:
-        self.set(keys.SHARED_DB_LOCAL_KEY, (value or "").strip())
-
-    def shared_db_auto(self) -> bool:
-        return self.get_bool(keys.SHARED_DB_AUTO_KEY, True)
-
-    def set_shared_db_auto(self, value: bool) -> None:
-        self.set(keys.SHARED_DB_AUTO_KEY, "true" if value else "false")
-
     def rls(self) -> tuple[str, tuple[str, ...]]:
         return (
             self.get_str(keys.AUTH_RLS_USER_KEY),
@@ -340,13 +316,6 @@ class SettingsStore:
                 keys.AUTH_RLS_ROLES_KEY: text.strip(),
             }
         )
-
-    # -- path --------------------------------------------------------------
-    def lineage_db(self) -> str:
-        return self.get_str(keys.PATHS_LINEAGE_DB_KEY)
-
-    def set_lineage_db(self, value: Path | str) -> None:
-        self.set(keys.PATHS_LINEAGE_DB_KEY, str(value))
 
     def describe(self) -> dict[str, Any]:
         return {

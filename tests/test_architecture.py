@@ -188,15 +188,6 @@ class WebLayerTests(unittest.TestCase):
             "analysisRender",
             "analysisRun",
             "analysisExport",
-            "lineageLoadState",
-            "lineageSearch",
-            "lineageOpen",
-            "lineageRenderGraph",
-            "lineageExport",
-            "lineageLayout",
-            "lineageVisibleNodes",
-            "lineageSvgDocument",
-            "lineageExportImage",
             "startJob",
         ):
             self.assertEqual(
@@ -289,57 +280,18 @@ class WebLayerTests(unittest.TestCase):
         )
         self.assertIn("analysisIsOpen(tableId, false)", js)
 
-    def test_web_lineage_is_live_and_zoomable(self) -> None:
+    def test_lineage_page_is_removed(self) -> None:
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         js = web_script_text()
-        css = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
-        self.assertIn('id="lineageZoomIn"', html)
-        self.assertIn('id="lineageZoomOut"', html)
-        self.assertIn('id="lineageZoomReset"', html)
-        self.assertIn("function applyLineageZoom(", js)
-        self.assertIn("function setLineageZoom(", js)
-        self.assertIn("is-near", js)
-        self.assertIn(".edge.is-selected", css)
-        self.assertNotIn("lineageChainId", js)
-        self.assertNotIn("function lineageChain(", js)
-        self.assertIn('lineageSvg.addEventListener("pointerdown"', js)
-        self.assertIn('state.lineageJustDragged', js)
-        self.assertNotIn("var lineageNodes = {", js)
-        self.assertNotIn("var lineageEdges = [", js)
-        self.assertNotIn("function renderLineage(", js)
-        self.assertIn('isApp ? "Apps" : "Local report"', js)
-        # Desain node mengikuti mockup: warna per tipe, band, ikon, halo.
-        self.assertIn("NODE_HUE_BY_TYPE", js)
-        self.assertIn("nodeIconMarkup(", js)
-        self.assertIn("node-band-rule", js)
-        self.assertIn('class="node-halo"', js)
-        self.assertIn("--node-report", css)
-        self.assertIn('data-hue="', js)
-        # Hasil pencarian tidak lagi otomatis membuka item pertama.
-        search = js.index("function lineageSearch(")
-        render = js.index("function lineageRenderResults(", search)
-        self.assertNotIn("lineageOpen(", js[search:render])
-        # Chip tipe tidak boleh menempati kolom pertama (bug tumpukan).
-        self.assertIn(".result-type{ grid-column:2", css)
-
-    def test_web_lineage_has_image_export_and_node_type_filter(self) -> None:
-        html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-        js = web_script_text()
-        css = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
-        api = (ROOT / "server" / "api" / "lineage.py").read_text(encoding="utf-8")
-        for marker in ('id="exportSvg"', 'id="exportPng"', 'id="lineageNodeType"'):
-            self.assertIn(marker, html)
-        self.assertIn('@router.post("/image")', api)
-        self.assertIn("function lineageSvgDocument(", js)
-        self.assertIn("function lineageExportImage(", js)
-        self.assertIn("function lineageLayout(", js)
-        self.assertIn("function lineageVisibleNodes(", js)
-        self.assertIn('"/api/lineage/image"', js)
-        self.assertIn("is-filtered", css)
-        # Layout harus stabil saat filter aktif: posisi dihitung dari graph,
-        # bukan dari daftar node yang tersaring.
-        self.assertIn("var layout = lineageLayout(graph)", js)
-        self.assertNotIn("lineageLayout(visibleNodes", js)
+        self.assertNotIn('data-view="lineage"', html)
+        self.assertNotIn('id="view-lineage"', html)
+        self.assertFalse((ROOT / "server" / "api" / "lineage.py").exists())
+        self.assertFalse((ROOT / "server" / "presenters" / "lineage.py").exists())
+        self.assertFalse((ROOT / "cli" / "lineage.py").exists())
+        self.assertTrue((ROOT / "web" / "js" / "views" / "partitions.js").exists())
+        self.assertIn("partitions.js", js)
+        self.assertNotIn('"/api/lineage/', js)
+        self.assertNotIn("lineageLoadState", js)
 
     def test_partition_tom_is_isolated_in_child_process(self) -> None:
         service = (ROOT / "core" / "partition_service.py").read_text(encoding="utf-8")
@@ -682,8 +634,8 @@ class WebLayerTests(unittest.TestCase):
             ("analysis.js", "export function analysisRun("),
             ("metadata-tsd.js", "export function runExtraction("),
             ("metadata-tsd.js", "export function runTsd("),
-            ("partitions-lineage.js", "export function partitionLoadInventory("),
-            ("partitions-lineage.js", "export function partitionConfirmProcess("),
+            ("partitions.js", "export function partitionLoadInventory("),
+            ("partitions.js", "export function partitionConfirmProcess("),
         ):
             text = (ROOT / "web" / "js" / "views" / name).read_text(
                 encoding="utf-8"
@@ -713,7 +665,7 @@ class WebLayerTests(unittest.TestCase):
         self.assertIn("startJob(options);", jobs)
 
     def test_partition_helpers_live_in_partition_module(self) -> None:
-        partition = (ROOT / "web" / "js" / "views" / "partitions-lineage.js").read_text(
+        partition = (ROOT / "web" / "js" / "views" / "partitions.js").read_text(
             encoding="utf-8"
         )
         for name in (
@@ -731,7 +683,7 @@ class WebLayerTests(unittest.TestCase):
         self.assertNotIn("function partitionRows(", analysis)
 
     def test_partition_inventory_groups_by_table(self) -> None:
-        partition = (ROOT / "web" / "js" / "views" / "partitions-lineage.js").read_text(
+        partition = (ROOT / "web" / "js" / "views" / "partitions.js").read_text(
             encoding="utf-8"
         )
         for name in (
@@ -1336,52 +1288,85 @@ class WebLayerTests(unittest.TestCase):
         self.assertNotIn("function analysisExport(", analysis)
 
 
-class SyncSeparationTests(unittest.TestCase):
-    """Admin API dan upload snapshot hanya milik paket ``sync``."""
+class SyncRemovalAndNoDatabaseTests(unittest.TestCase):
+    """DB persisten, sync, Admin API, dan Lineage SQLite sudah dihapus."""
 
-    def test_admin_endpoints_only_in_sync(self) -> None:
+    def test_admin_endpoints_removed(self) -> None:
         self.assertEqual(matching(r"admin/"), [])
-        sync_text = "\n".join(
-            path.read_text(encoding="utf-8")
-            for path in (ROOT / "sync").rglob("*.py")
-        )
-        self.assertIn("admin/workspaces/getInfo", sync_text)
-        self.assertIn("admin/groups", sync_text)
-        self.assertIn("admin/reports", sync_text)
 
-    def test_app_does_not_import_sync(self) -> None:
-        self.assertEqual(matching(r"^\s*(from|import)\s+sync\b"), [])
-
-    def test_sync_is_not_an_app_cli_command(self) -> None:
+    def test_sync_program_and_cli_lineage_removed(self) -> None:
+        for relative in (
+            "sync",
+            "sync_main.py",
+            "pyproject.toml",
+            "notebooks",
+            "cli/lineage.py",
+            "extract_lineage.py",
+        ):
+            self.assertFalse((ROOT / relative).exists(), relative)
         cli_text = (ROOT / "cli" / "__main__.py").read_text(encoding="utf-8")
         self.assertNotIn('"sync"', cli_text)
-        self.assertFalse((ROOT / "cli" / "sync.py").exists())
-        for name in ("flow.py", "admin_api.py", "catalog.py", "lineage.py"):
-            self.assertTrue((ROOT / "sync" / name).exists(), name)
+        self.assertNotIn('"lineage"', cli_text)
+
+    def test_graph_upload_removed(self) -> None:
+        self.assertEqual(matching(r"graph\.microsoft\.com"), [])
+
+    def test_no_persistent_database_code(self) -> None:
+        for relative in (
+            "core/lineage_store.py",
+            "core/lineage_service.py",
+            "core/lineage_api.py",
+            "core/report_catalog.py",
+            "core/snapshot.py",
+            "server/shared_db.py",
+            "server/api/catalog.py",
+        ):
+            self.assertFalse((ROOT / relative).exists(), relative)
+        forbidden = (
+            r"DEFAULT_DB",
+            r"bi_tools\.db",
+            r"shared_db",
+            r"report_catalog",
+            r"lineage_store",
+            r"lineage_service",
+        )
+        hits = sorted({hit for pattern in forbidden for hit in matching(pattern)})
+        self.assertEqual(hits, [], "sisa referensi DB persisten/sync")
+        for path in source_files():
+            text = path.read_text(encoding="utf-8")
+            for match in re.finditer(r"sqlite3\.connect\(([^\n]*)", text):
+                args = match.group(1)
+                self.assertIn(
+                    ":memory:",
+                    args,
+                    f"SQLite harus in-memory: {path.relative_to(ROOT)}",
+                )
+
+    def test_analysis_uses_fabric_downstream_only(self) -> None:
+        scan = (ROOT / "core" / "analysis_scan.py").read_text(encoding="utf-8")
+        self.assertIn("get_downstream_relations", scan)
+        self.assertIn("fabric-downstream", scan)
+        self.assertNotIn("PowerBILineageClient", scan)
+        fabric = (ROOT / "core" / "fabric_api.py").read_text(encoding="utf-8")
+        self.assertIn("relations/downstream", fabric)
+        self.assertIn("beta", fabric)
 
     def test_web_has_no_service_principal_controls(self) -> None:
         html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
         for marker in ("clientSecret", "syncCatalog", "scanLineage", "test-token"):
             self.assertNotIn(marker, html)
+        self.assertNotIn('id="includePersonal"', html)
         js = web_script_text()
         for marker in (
             "/api/settings/credentials",
             "/api/settings/test-token",
             "/api/catalog/sync",
             "/api/catalog/scan",
+            "/api/catalog/status",
+            "/api/settings/shared-db",
+            "/api/settings/snapshot/download",
         ):
             self.assertNotIn(marker, js)
-
-    def test_catalog_api_is_read_only(self) -> None:
-        text = (ROOT / "server" / "api" / "catalog.py").read_text(encoding="utf-8")
-        self.assertNotIn('"/sync"', text)
-        self.assertNotIn('"/scan"', text)
-
-    def test_graph_only_in_sync_package(self) -> None:
-        self.assertEqual(matching(r"graph\.microsoft\.com"), [])
-        graph_text = (ROOT / "sync" / "graph.py").read_text(encoding="utf-8")
-        self.assertIn("graph.microsoft.com", graph_text)
-        self.assertIn("createUploadSession", graph_text)
 
 
 class ServiceModeGuardTests(unittest.TestCase):
@@ -1430,14 +1415,14 @@ class DuplicationGuardTests(unittest.TestCase):
         self.assertNotIn('"uses": len(', text)
 
     def test_no_local_database_path_wrappers(self) -> None:
-        for name in ("analysis", "lineage", "partitions", "backup", "metadata"):
+        for name in ("analysis", "partitions", "backup", "metadata"):
             text = (ROOT / "server" / "presenters" / f"{name}.py").read_text(
                 encoding="utf-8"
             )
             self.assertNotIn("def database_path(", text)
             self.assertNotIn("def _database(", text)
-        shared = (ROOT / "server" / "shared_db.py").read_text(encoding="utf-8")
-        self.assertIn("def active_database_path(", shared)
+            self.assertNotIn("active_database_path", text)
+        self.assertFalse((ROOT / "server" / "shared_db.py").exists())
 
     def test_capture_probes_all_bookmarks(self) -> None:
         text = (ROOT / "core" / "pbi_capture" / "capture.py").read_text(
