@@ -9,6 +9,9 @@ memakai endpoint yang sama.
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
+import re
 import threading
 import time
 from collections import deque
@@ -79,7 +82,20 @@ NODE_TYPE_LABELS = {
     "datamart": "Datamart",
     "lakehouse": "Lakehouse",
     "warehouse": "Warehouse",
+    "datasource": "Datasource",
 }
+
+APP_PREFIX = re.compile(r"^\s*\[app\]", re.IGNORECASE)
+APP_FLAG_FIELDS = (
+    "isApp",
+    "is_app",
+    "appId",
+    "appID",
+    "app_id",
+    "pbiAppId",
+    "publishedAppId",
+)
+DATASOURCE_SOURCE_TYPES = {"semanticmodel", "dataset", "dataflow"}
 
 
 def picker_type_for_node(node_type: str) -> str:
@@ -307,8 +323,7 @@ def _merge_responses(
                 continue
             existing = items.get(ident) or {}
             merged = dict(existing)
-            for field in ("type", "displayName", "name", "workspaceId"):
-                value = row.get(field)
+            for field, value in row.items():
                 if value not in (None, ""):
                     merged[field] = value
             merged["id"] = ident
@@ -332,6 +347,240 @@ def _merge_responses(
             relation_type = str(row.get("relationType") or "Association")
             relations.add((provider, item, relation_type))
     return items, workspace_names, relations
+
+
+def _looks_like_app(item: dict[str, Any]) -> bool:
+    """True untuk report backing Power BI App."""
+    for field in APP_FLAG_FIELDS:
+        value = item.get(field)
+        if isinstance(value, bool) and value:
+            return True
+        if (
+            isinstance(value, str)
+            and value.strip()
+            and value.strip().lower() not in ("false", "0", "none", "no")
+        ):
+            return True
+    for field in ("displayName", "name", "title"):
+        if APP_PREFIX.match(str(item.get(field) or "")):
+            return True
+    return False
+
+
+def _workspace_reports(
+    principal: Any,
+    workspace_id: str,
+    *,
+    fetcher: Callable[[str], list[dict[str, Any]]] | None = None,
+    refresh: bool = False,
+    log: Log = _silent,
+) -> dict[str, dict[str, Any]]:
+    """Peta id report -> baris member REST per workspace (cache TTL)."""
+    key = ("reports", _principal_key(principal), workspace_id.casefold())
+    if not refresh:
+        cached = _cache_get(key)
+        if cached is not None:
+            return cached.get("items") or {}
+    if fetcher is not None:
+        rows = fetcher(workspace_id)
+    else:
+        client = PowerBIClient(principal, log=log)
+        try:
+            rows = client.reports_in_group(workspace_id)
+        finally:
+            client.close()
+    mapping: dict[str, dict[str, Any]] = {}
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        ident = str(row.get("id") or "").strip().casefold()
+        if ident:
+            mapping[ident] = row
+    _cache_put(key, {"items": mapping})
+    return mapping
+
+
+def _resolve_app_nodes(
+    principal: Any,
+    items: dict[str, dict[str, Any]],
+    *,
+    reports_fetcher: Callable[[str], list[dict[str, Any]]] | None = None,
+    refresh: bool = False,
+    warnings: list[str] | None = None,
+    log: Log = _silent,
+) -> set[str]:
+    """Tandai node report backing App.
+
+    Penanda langsung dari Fabric (field app/prefix ``[App]``) dipakai lebih
+    dulu. Bila Fabric tidak membawa penanda, report dengan nama+vendor yang
+    sama dicek lewat daftar report workspace member REST; report yang di REST
+    bernama ``[App] ...`` ditandai App.
+    """
+    app_ids = {
+        ident for ident, item in items.items() if _looks_like_app(item)
+    }
+    grouped: dict[tuple[str, str], list[str]] = {}
+    for ident, item in items.items():
+        if ident in app_ids or not _is_report_item(item):
+            continue
+        wid = str(item.get("workspaceId") or "").strip().casefold()
+        name = str(item.get("displayName") or item.get("name") or "").strip().casefold()
+        if not wid or not name:
+            continue
+        grouped.setdefault((wid, name), []).append(ident)
+    check_workspaces = sorted(
+        {wid for (wid, _name), ids in grouped.items() if len(ids) > 1}
+    )
+    for wid in check_workspaces:
+        try:
+            rows = _workspace_reports(
+                principal,
+                wid,
+                fetcher=reports_fetcher,
+                refresh=refresh,
+                log=log,
+            )
+        except Exception as exc:  # noqa: BLE001 - tetap tampil tanpa penanda
+            if warnings is not None:
+                warnings.append(
+                    f"Could not check app reports in workspace {wid[:8]}: {exc}"
+                )
+            log(f"App report lookup failed for {wid}: {exc}")
+            continue
+        for (group_wid, _name), ids in grouped.items():
+            if group_wid != wid:
+                continue
+            present = [ident for ident in ids if ident in rows]
+            for ident in ids:
+                row = rows.get(ident)
+                if row is not None and _looks_like_app(row):
+                    app_ids.add(ident)
+                elif row is None and len(ids) > 1 and present:
+                    # Member REST hanya mengembalikan report yang terlihat;
+                    # duplikat dengan nama sama yang tidak ada di daftar
+                    # workspace berasal dari backing App.
+                    app_ids.add(ident)
+    return app_ids
+
+
+def _datasource_details(datasource: dict[str, Any]) -> dict[str, Any]:
+    details = datasource.get("connectionDetails")
+    return details if isinstance(details, dict) else {}
+
+
+def _datasource_type(datasource: dict[str, Any]) -> str:
+    return str(
+        datasource.get("datasourceType")
+        or datasource.get("type")
+        or ""
+    ).strip()
+
+
+def _datasource_connection(details: dict[str, Any]) -> str:
+    values = [
+        details.get("server"),
+        details.get("database"),
+        details.get("url"),
+        details.get("path"),
+        details.get("connectionString"),
+        details.get("sharePointSiteUrl"),
+        details.get("projectId"),
+        details.get("projectID"),
+    ]
+    return " / ".join(
+        dict.fromkeys(str(value) for value in values if value not in (None, ""))
+    )
+
+
+def _datasource_name(datasource: dict[str, Any]) -> str:
+    kind = _datasource_type(datasource)
+    connection = _datasource_connection(_datasource_details(datasource))
+    if kind and connection:
+        return f"{kind}: {connection}"
+    return kind or connection or "Datasource"
+
+
+def _datasource_node_id(datasource: dict[str, Any]) -> str:
+    raw = (
+        datasource.get("datasourceId")
+        or datasource.get("datasourceInstanceId")
+        or datasource.get("id")
+    )
+    text = str(raw or "").strip()
+    if not text:
+        details = _datasource_details(datasource)
+        digest = hashlib.sha1(
+            json.dumps(
+                {"type": _datasource_type(datasource), "details": details},
+                sort_keys=True,
+                ensure_ascii=True,
+            ).encode("utf-8")
+        ).hexdigest()[:24]
+        text = f"ds-{digest}"
+    return f"datasource:{text}"
+
+
+def _datasource_record(datasource: dict[str, Any]) -> dict[str, Any]:
+    details = _datasource_details(datasource)
+    return {
+        "id": _datasource_node_id(datasource),
+        "type": "Datasource",
+        "displayName": _datasource_name(datasource),
+        "datasource_type": _datasource_type(datasource),
+        "server": str(details.get("server") or ""),
+        "database": str(details.get("database") or ""),
+        "path_or_url": str(
+            details.get("url")
+            or details.get("path")
+            or details.get("connectionString")
+            or details.get("sharePointSiteUrl")
+            or ""
+        ),
+        "gateway_id": str(datasource.get("gatewayId") or ""),
+        "connection_details": details,
+    }
+
+
+def _item_datasources(
+    principal: Any,
+    workspace_id: str,
+    item_id: str,
+    kind: str,
+    *,
+    fetcher: Callable[[str, str, str], list[dict[str, Any]]] | None = None,
+    refresh: bool = False,
+    log: Log = _silent,
+) -> list[dict[str, Any]]:
+    """Datasource satu semantic model/dataflow (cache TTL)."""
+    key = (
+        "datasources",
+        _principal_key(principal),
+        workspace_id.casefold(),
+        item_id.casefold(),
+        kind,
+    )
+    if not refresh:
+        cached = _cache_get(key)
+        if cached is not None:
+            return list(cached.get("items") or [])
+    if fetcher is not None:
+        rows = fetcher(workspace_id, item_id, kind)
+    else:
+        client = PowerBIClient(principal, log=log)
+        try:
+            if kind == "dataflow":
+                rows = client.dataflow_datasources(workspace_id, item_id)
+            else:
+                rows = client.dataset_datasources(workspace_id, item_id)
+        finally:
+            client.close()
+    clean = [dict(row) for row in (rows or []) if isinstance(row, dict)]
+    _cache_put(key, {"items": clean})
+    return clean
+
+
+def _is_report_item(item: dict[str, Any]) -> bool:
+    return str(item.get("type") or "").casefold() in ("report", "paginatedreport")
 
 
 def _bfs(
@@ -368,6 +617,8 @@ def build_item_lineage(
     depth: int = DEFAULT_DEPTH,
     refresh: bool = False,
     fetcher: Callable[[str, str, str], dict[str, Any]] | None = None,
+    reports_fetcher: Callable[[str], list[dict[str, Any]]] | None = None,
+    datasources_fetcher: Callable[[str, str, str], list[dict[str, Any]]] | None = None,
     log: Log = _silent,
     max_nodes: int = MAX_NODES,
 ) -> dict[str, Any]:
@@ -444,6 +695,14 @@ def build_item_lineage(
         workspace_names.setdefault(workspace.casefold(), str(workspace_name))
     if root_workspace_id and root_workspace_id.casefold() == workspace.casefold() and workspace_name:
         workspace_names[root_workspace_id.casefold()] = str(workspace_name)
+    app_ids = _resolve_app_nodes(
+        principal,
+        items,
+        reports_fetcher=reports_fetcher,
+        refresh=refresh,
+        warnings=warnings,
+        log=log,
+    )
 
     forward: dict[str, set[str]] = {}
     reverse: dict[str, set[str]] = {}
@@ -537,12 +796,16 @@ def build_item_lineage(
         edge_type: str,
     ) -> dict[str, Any]:
         item = items.get(ident) or {}
+        is_datasource = node_type.casefold() == "datasource"
         wid = str(item.get("workspaceId") or "")
         ws_name = workspace_names.get(wid.casefold(), "")
         if not wid and ident == root_id:
             wid = root_workspace_id
             ws_name = workspace_name or ws_name
-        return {
+        if is_datasource:
+            ws_name = str(item.get("datasource_type") or "")
+        is_app = bool(ident in app_ids)
+        payload: dict[str, Any] = {
             "node_id": ident,
             "node_type": node_type,
             "node_type_label": node_type_label(node_type),
@@ -554,7 +817,24 @@ def build_item_lineage(
             "parent": parent,
             "edge_type": edge_type,
             "is_root": ident == root_id,
+            "is_app": is_app,
+            "origin": (
+                "app" if is_app else ("datasource" if is_datasource else "workspace")
+            ),
         }
+        if is_datasource:
+            for field in (
+                "datasource_type",
+                "server",
+                "database",
+                "path_or_url",
+                "gateway_id",
+                "connection_details",
+            ):
+                value = item.get(field)
+                if value not in (None, "", {}):
+                    payload[field] = value
+        return payload
 
     root_payload = payload_for(root_id, root_node_type, 0, "root", "", "")
     payloads[root_id] = root_payload
@@ -585,10 +865,88 @@ def build_item_lineage(
         depths[ident] = info["depth"]
         parents_of[ident] = parent
 
+    datasource_edges: list[tuple[str, str, str]] = []
+    if mode in ("both", "upstream") and len(payloads) < limit:
+        source_targets: list[tuple[str, int]] = []
+        if root_node_type.casefold() in DATASOURCE_SOURCE_TYPES:
+            source_targets.append((root_id, 0))
+        for ident, info in kept_candidates:
+            if info["side"] != "upstream":
+                continue
+            item = items.get(ident) or {}
+            if str(item.get("type") or "").casefold() in DATASOURCE_SOURCE_TYPES:
+                source_targets.append((ident, int(info["depth"])))
+        datasource_candidates: dict[str, dict[str, Any]] = {}
+        for target_id, parent_depth in sorted(
+            source_targets, key=lambda pair: (pair[1], pair[0])
+        ):
+            ds_depth = parent_depth + 1
+            if ds_depth > levels:
+                continue
+            item = items.get(target_id) or {}
+            kind = (
+                "dataflow"
+                if str(item.get("type") or "").casefold() == "dataflow"
+                else "dataset"
+            )
+            try:
+                rows = _item_datasources(
+                    principal,
+                    str(item.get("workspaceId") or workspace),
+                    target_id,
+                    kind,
+                    fetcher=datasources_fetcher,
+                    refresh=refresh,
+                    log=log,
+                )
+            except Exception as exc:  # noqa: BLE001 - graph tetap tampil
+                warnings.append(
+                    f"Could not load datasources for {item_name_of(target_id)}: {exc}"
+                )
+                log(f"Datasource lookup failed for {target_id}: {exc}")
+                continue
+            for row in rows:
+                try:
+                    record = _datasource_record(row)
+                except Exception:  # noqa: BLE001 - baris datasource rusak dilewati
+                    continue
+                ds_id = str(record["id"])
+                if ds_id in payloads:
+                    continue
+                remaining = max(limit - len(payloads) - len(datasource_candidates), 0)
+                if ds_id not in datasource_candidates and remaining <= 0:
+                    truncated += 1
+                    continue
+                existing = datasource_candidates.get(ds_id)
+                if existing is None or ds_depth < int(existing["depth"]):
+                    datasource_candidates[ds_id] = {
+                        "depth": ds_depth,
+                        "parent": target_id,
+                    }
+                items.setdefault(ds_id, record)
+                datasource_edges.append((ds_id, target_id, "feeds"))
+        kept_ds_ids = set(datasource_candidates)
+        for ds_id, info in datasource_candidates.items():
+            ds_depth = int(info["depth"])
+            parent = str(info["parent"])
+            payload = payload_for(
+                ds_id, "Datasource", ds_depth, "upstream", parent, "feeds"
+            )
+            payloads[ds_id] = payload
+            columns[ds_id] = -ds_depth
+            sides[ds_id] = "upstream"
+            depths[ds_id] = ds_depth
+            parents_of[ds_id] = parent
+        datasource_edges = [
+            edge
+            for edge in datasource_edges
+            if edge[0] in kept_ds_ids and edge[1] in payloads
+        ]
+
     kept_ids = set(payloads)
     edges: list[dict[str, str]] = []
     edge_seen: set[tuple[str, str, str]] = set()
-    for provider, consumer, relation_type in sorted(relations):
+    for provider, consumer, relation_type in sorted(relations) + sorted(datasource_edges):
         if provider not in kept_ids or consumer not in kept_ids:
             continue
         key = (provider, consumer, relation_type)
@@ -647,6 +1005,7 @@ def build_item_lineage(
                 "column": columns[ident],
                 "row": row_of.get(ident, 0.0),
                 "side": sides[ident],
+                "is_app": bool(payload.get("is_app")),
                 "payload": payload,
             }
         )
@@ -688,6 +1047,7 @@ CSV_FIELDS = [
     "node_id",
     "parent",
     "edge_type",
+    "is_app",
 ]
 
 
@@ -718,6 +1078,7 @@ def write_item_lineage_csv(path: Path | str, payload: dict[str, Any]) -> Path:
                 "node_id": node.get("id") or "",
                 "parent": details.get("parent") or "",
                 "edge_type": details.get("edge_type") or "",
+                "is_app": "Yes" if details.get("is_app") or node.get("is_app") else "No",
             }
         )
     with target.open("w", encoding="utf-8-sig", newline="") as handle:

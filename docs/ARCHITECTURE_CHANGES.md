@@ -103,3 +103,23 @@ mengembalikan tipe turunan seperti `DataFlow-Gen2`), jadi API internal A
   Set as root/double-click, ekspor CSV/SVG/PNG.
 - Item yang direferensikan relasi tetapi tidak ada di array `items` Fabric
   ditampilkan sebagai `Unavailable item <8 id>` (tidak mengarang nama/tipe).
+
+### Penanda App dan node Datasource (lanjutan 2026-12-28)
+
+- Fabric relations dapat mengembalikan report backing Power BI App di samping
+  report biasa (ID berbeda, nama sama). Report tersebut **tetap ditampilkan**
+  dengan `is_app=true`, badge `APP` di kartu, baris **Origin: Power BI App**
+  di panel detail, dan kolom CSV `is_app`.
+- Deteksi App memakai field app dari respons Fabric bila ada, prefix `[App]`,
+  atau pemeriksaan daftar report workspace (member REST) untuk kandidat nama
+  duplikat; kandidat duplikat yang tidak ada di daftar report workspace
+  dianggap backing App.
+- Node **Datasource** ditambahkan upstream untuk SemanticModel/DataFlow lewat
+  member REST `datasources`. Payload menyimpan `datasource_type`, `server`,
+  `database`, `path_or_url`, `gateway_id`, dan `connection_details`; ID node
+  stabil (`datasource:<datasourceId>` atau hash konfigurasi) sehingga datasource
+  yang dipakai beberapa item hanya muncul sekali. Kegagalan endpoint datasource
+  hanya menambah warning, graph utama tetap tampil.
+- Datasource hanya diambil untuk arah `both`/`upstream`; batas depth dan
+  `MAX_NODES` tetap berlaku. Cache datasource/daftar report memakai TTL yang
+  sama dan dibersihkan oleh `clear_item_lineage_cache()`.

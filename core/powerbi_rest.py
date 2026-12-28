@@ -117,5 +117,21 @@ class PowerBIClient:
         """Dataflow di satu workspace."""
         return self._list(f"groups/{workspace_id}/dataflows")
 
+    def dataset_datasources(
+        self, workspace_id: str, dataset_id: str
+    ) -> list[dict[str, Any]]:
+        """Datasource yang dipakai semantic model di satu workspace."""
+        return self._list(
+            f"groups/{workspace_id}/datasets/{dataset_id}/datasources"
+        )
+
+    def dataflow_datasources(
+        self, workspace_id: str, dataflow_id: str
+    ) -> list[dict[str, Any]]:
+        """Datasource yang dipakai dataflow di satu workspace."""
+        return self._list(
+            f"groups/{workspace_id}/dataflows/{dataflow_id}/datasources"
+        )
+
 
 __all__ = ["ApiError", "PowerBIClient"]

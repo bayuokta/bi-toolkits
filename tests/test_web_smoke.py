@@ -1639,7 +1639,7 @@ class WebSmokeTests(unittest.TestCase):
             "node_type_label": "Dashboard", "name": "Sales dashboard",
             "workspace_id": workspace, "workspace_name": "Sales workspace",
             "depth": 0, "side": "root", "parent": "", "edge_type": "",
-            "is_root": True,
+            "is_root": True, "is_app": False, "origin": "workspace",
         }
         model_payload = {
             "node_id": model, "node_type": "SemanticModel",
@@ -1647,6 +1647,27 @@ class WebSmokeTests(unittest.TestCase):
             "workspace_id": workspace, "workspace_name": "Sales workspace",
             "depth": 1, "side": "upstream", "parent": dashboard,
             "edge_type": "Association", "is_root": False,
+            "is_app": False, "origin": "workspace",
+        }
+        source_id = "datasource:ds-1"
+        source_payload = {
+            "node_id": source_id, "node_type": "Datasource",
+            "node_type_label": "Datasource", "name": "Sql.Database: srv / db",
+            "workspace_id": "", "workspace_name": "Sql.Database",
+            "depth": 2, "side": "upstream", "parent": model,
+            "edge_type": "feeds", "is_root": False, "is_app": False,
+            "origin": "datasource", "datasource_type": "Sql.Database",
+            "server": "srv", "database": "db", "path_or_url": "",
+            "gateway_id": "gw-1",
+        }
+        app_report = "abababab-bbbb-cccc-dddd-eeeeeeeeeeee"
+        app_payload = {
+            "node_id": app_report, "node_type": "Report",
+            "node_type_label": "Report", "name": "Sales app report",
+            "workspace_id": workspace, "workspace_name": "Sales workspace",
+            "depth": 1, "side": "downstream", "parent": dashboard,
+            "edge_type": "Association", "is_root": False,
+            "is_app": True, "origin": "app",
         }
         graph = {
             "root": root_payload,
@@ -1659,26 +1680,44 @@ class WebSmokeTests(unittest.TestCase):
                         "id": dashboard, "type": "Dashboard",
                         "name": "Sales dashboard", "workspace": "Sales workspace",
                         "workspace_id": workspace, "depth": 0, "column": 0,
-                        "row": 0.0, "side": "root", "payload": root_payload,
+                        "row": 0.0, "side": "root", "is_app": False,
+                        "payload": root_payload,
                     },
                     {
                         "id": model, "type": "SemanticModel",
                         "name": "Sales model", "workspace": "Sales workspace",
                         "workspace_id": workspace, "depth": 1, "column": -1,
-                        "row": 0.0, "side": "upstream", "payload": model_payload,
+                        "row": 0.0, "side": "upstream", "is_app": False,
+                        "payload": model_payload,
+                    },
+                    {
+                        "id": source_id, "type": "Datasource",
+                        "name": "Sql.Database: srv / db", "workspace": "Sql.Database",
+                        "workspace_id": "", "depth": 2, "column": -2,
+                        "row": 0.0, "side": "upstream", "is_app": False,
+                        "payload": source_payload,
+                    },
+                    {
+                        "id": app_report, "type": "Report",
+                        "name": "Sales app report", "workspace": "Sales workspace",
+                        "workspace_id": workspace, "depth": 1, "column": 1,
+                        "row": 0.0, "side": "downstream", "is_app": True,
+                        "payload": app_payload,
                     },
                 ],
                 "edges": [
-                    {"source": model, "target": dashboard, "type": "Association"}
+                    {"source": model, "target": dashboard, "type": "Association"},
+                    {"source": source_id, "target": model, "type": "feeds"},
+                    {"source": dashboard, "target": app_report, "type": "Association"},
                 ],
             },
             "direction": "both",
             "depth": 3,
-            "upstream_count": 1,
-            "downstream_count": 0,
+            "upstream_count": 2,
+            "downstream_count": 1,
             "truncated": 0,
             "warnings": [],
-            "node_types": ["Dashboard", "SemanticModel"],
+            "node_types": ["Dashboard", "Datasource", "Report", "SemanticModel"],
             "workspace": {"id": workspace, "name": "Sales workspace"},
         }
         page.route(
@@ -1767,10 +1806,11 @@ class WebSmokeTests(unittest.TestCase):
             "Sales workspace / Sales dashboard",
             page.inner_text("#lineageScopeValue"),
         )
-        self.assertEqual(page.locator("#lineageLayer .lineage-node").count(), 2)
+        self.assertEqual(page.locator("#lineageLayer .lineage-node").count(), 4)
+        self.assertEqual(page.locator("#lineageLayer .lineage-app-badge").count(), 1)
         self.assertTrue(page.is_visible("#lineageDetailPanel"))
         self.assertIn("Sales dashboard", page.inner_text("#lineageDetail"))
-        self.assertIn("2 nodes", page.inner_text("#lineageSummary"))
+        self.assertIn("4 nodes", page.inner_text("#lineageSummary"))
         self.assertFalse(
             page.evaluate(
                 "() => document.getElementById('lineageExportCsv').disabled"
@@ -1785,6 +1825,23 @@ class WebSmokeTests(unittest.TestCase):
         self.assertIn(
             "Semantic model", page.inner_text("#lineageDetail")
         )
+        page.locator('#lineageLayer .lineage-node[data-id="' + source_id + '"]').click()
+        detail = page.inner_text("#lineageDetail")
+        self.assertIn("Source type", detail)
+        self.assertIn("Sql.Database", detail)
+        self.assertIn("srv", detail)
+        self.assertIn("db", detail)
+        self.assertTrue(
+            page.evaluate(
+                "() => document.querySelector('#lineageDetail [data-lineage-action=\"make-root\"]').disabled"
+            )
+        )
+        page.locator(
+            '#lineageLayer .lineage-node[data-id="' + app_report + '"]'
+        ).click()
+        detail = page.inner_text("#lineageDetail")
+        self.assertIn("Power BI App", detail)
+        self.assertIn("App", detail)
 
     def test_analysis_all_results_and_tables_tabs_render(self) -> None:
         """Tab All results dan Tables merender baris, chip status, sort, dan menu."""

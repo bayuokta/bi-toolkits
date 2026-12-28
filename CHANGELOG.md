@@ -43,6 +43,11 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 - Endpoint `/api/lineage/*` baru (`state`, `workspaces/{id}/items`, `graph`,
   `export`, `image`) dan modul `core\item_lineage.py`,
   `server\presenters\lineage.py`, `web\js\views\lineage.js`.
+- Report backing Power BI App tetap tampil dengan badge **App** (`is_app=true`),
+  detail **Origin: Power BI App**, dan kolom CSV `is_app`.
+- Node **Datasource** (SQL Server, Warehouse, SharePoint, file, URL, dsb.)
+  ditambahkan upstream semantic model/dataflow dari member REST `datasources`;
+  detail node menampilkan source type/server/database/path/URL/gateway.
 
 - Nilai resmi `0.16.0` dipertahankan sampai rilis berikutnya; rincian keputusan
   dan backlog ada di `docs\ARCHITECTURE_CHANGES.md`.
