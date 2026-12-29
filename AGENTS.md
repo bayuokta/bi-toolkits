@@ -218,13 +218,19 @@ Project Power BI (PBIP, TMDL, PBIR) ada di repo terpisah: `..\..\Power BI\<proje
 | `*.xlsx` | hasil generate | Jangan diedit manual; regenerasi dari script |
 | `*.pbix` | salinan data | Di-ignore git; jangan di-commit |
 | `libs\*.dll` | dependency | Jangan dibaca atau diubah; ADOMD `19.120.1.0` dan `libs\tom\` TOM/MSAL `19.120.1.0` (net472). Versi ini wajib untuk properti `Interactive Login`/`Identity Mode`; jangan turunkan ke 19.84/19.117 atau login XMLA user akan gagal |
-| `README.md` | dokumentasi | Cara pakai lengkap |
+| `README.md` | dokumentasi | Landing page produk (English): ringkasan fitur, quick start, tautan dokumentasi |
+| `docs\ARCHITECTURE.md` | dokumentasi | Arsitektur sistem & peta modul untuk maintainer/agent (English) |
+| `docs\USER_GUIDE.md` | dokumentasi | Panduan fitur halaman web (English) |
+| `docs\CLI_REFERENCE.md` | dokumentasi | Referensi perintah CLI, opsi, environment, exit code (English) |
+| `docs\DEVELOPMENT.md` | dokumentasi | Setup kontributor, uji, packaging, rilis (English) |
 
 ## Urutan baca yang disarankan
 
-1. `README.md` untuk cara pakai dan struktur.
-2. Fungsi yang relevan di modul terkait (gunakan grep, jangan baca seluruh file besar).
-3. Workbook `.xlsx` hanya jika butuh angka hasil; gunakan `pandas.read_excel` per sheet.
+1. `README.md` untuk gambaran produk dan quick start.
+2. `docs\ARCHITECTURE.md` untuk arsitektur, alur data, dan pembagian modul.
+3. `AGENTS.md` (dokumen ini) untuk aturan operasional agent, peta file, dan guard test; `docs\USER_GUIDE.md`/`docs\CLI_REFERENCE.md`/`docs\DEVELOPMENT.md` untuk detail fitur/CLI/kontribusi.
+4. Fungsi yang relevan di modul terkait (gunakan grep, jangan baca seluruh file besar).
+5. Workbook `.xlsx` hanya jika butuh angka hasil; gunakan `pandas.read_excel` per sheet.
 
 Jangan membuka file JSON di project PBI (`Report/definition/**`, `SemanticModel/definition/**`) untuk mencari data; gunakan script atau workbook hasilnya.
 
@@ -275,7 +281,7 @@ Semua HTTP lewat `core\api\transport.py`. **Dilarang memakai metode HTTP `DELETE
 | Browser | - | `app.powerbi.com` via Playwright + unduh Chromium |
 | API lokal | GET/POST/PUT | `/api/analysis`, `/api/catalog`, `/api/compare`, `/api/files`, `/api/jobs`, `/api/lineage` (live: state/items/graph/export/image), `/api/metadata`, `/api/partitions`, `/api/settings`, `/api/system`, `/api/table-sources`, `/api/tsd`, `/api/health` - tanpa `DELETE` |
 
-Rincian lengkap per endpoint ada di `README.md` bagian **API yang dipakai**.
+Rincian lengkap per endpoint dan arsitektur ada di `docs\ARCHITECTURE.md`.
 
 ## Aturan arsitektur
 
