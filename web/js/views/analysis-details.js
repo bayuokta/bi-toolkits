@@ -764,7 +764,7 @@ import {
       pane.innerHTML = '<p class="helper">' +
         escapeHtml(state.analysisItemRawError) + "</p>" +
         '<p><button class="btn btn-sm" type="button" data-item-raw-retry>' +
-        escapeHtml("Reload") + "</button></p>";
+        escapeHtml("Refresh metadata") + "</button></p>";
     } else if (state.analysisItemRaw) {
       pane.innerHTML = '<pre class="detail-code">' +
         highlightCode(analysisPrettyJson(state.analysisItemRaw), "json") + "</pre>";

@@ -40,6 +40,7 @@ var picker = {
   loading: false,
   allDatasets: false,
   workspaces: [],
+  hint: "",
   workspaceSelected: {},
   datasetSelected: {},
   datasetInfo: {},
@@ -241,7 +242,8 @@ function renderWorkspaceList() {
   });
   if (!items.length) {
     box.innerHTML = '<div class="src-picker-empty">' +
-      (picker.workspaces.length ? "No workspaces match." : "No workspaces available.") +
+      (picker.workspaces.length ? "No workspaces match." :
+        escapeHtml(picker.hint || "No workspaces available. Sign in from Settings.")) +
       "</div>";
     return;
   }
@@ -474,19 +476,21 @@ function openPicker() {
   }
   var scopeButton = $("#srcScopeBtn");
   if (scopeButton) scopeButton.setAttribute("aria-expanded", "true");
-  if (!picker.loaded && !picker.loading) {
+  if (!picker.loading) {
     picker.loading = true;
     renderPicker();
     api().get("/api/table-sources/state").then(function (data) {
       picker.loading = false;
       picker.loaded = true;
       picker.workspaces = data.workspaces || [];
+      picker.hint = data.hint || "";
       pruneSelections();
       renderPicker();
       ensureDraftDatasets();
       renderSources();
     }).catch(function (error) {
       picker.loading = false;
+      picker.hint = error && error.message ? error.message : "Workspaces could not be loaded.";
       renderPicker();
       reportError(error);
     });

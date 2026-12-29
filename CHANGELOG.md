@@ -10,6 +10,10 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 
 ## Belum dirilis
 
+### UX
+
+- Semua picker (Generate TSD, Model analysis, Compare, Partitions, Backup/Restore, dialog Table sources/Lineage) kini lazy-load saat dropdown/dialog dibuka, menampilkan loading/hint login/error di popup, mempertahankan pilihan yang masih ada, dan menyediakan **Refresh list** di footer popup combo. Tombol Reload di samping combo dihapus; tombol panel hasil memakai istilah spesifik (**Load inventory**, **Refresh lineage**, **Refresh metadata**, **Rebuild document**).
+
 ### Dokumentasi
 
 - `README.md` ditulis ulang dalam Bahasa Inggris sebagai landing page produk yang ringkas (fitur, quick start, prasyarat, tautan dokumentasi).

@@ -1924,3 +1924,7 @@ table.data.src-table tr.src-empty-row td{ padding:0; border-bottom:0; white-spac
   font-weight: 700; letter-spacing: .04em; text-anchor: middle;
 }
 .lineage-app-chip{ height:20px; padding:0 7px; font-size:10px; font-weight:700; }
+
+.combo-popup-foot[hidden]{ display:none !important; }
+.combo-button[aria-busy="true"]{ opacity:.72; }
+.combo-popup.is-loading .combo-empty{ color:var(--text-2); }

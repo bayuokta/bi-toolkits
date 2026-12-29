@@ -207,12 +207,8 @@
                           <option>PBIDesktop · Sales Performance.pbix</option>
                         </select>
                       </div>
-                      <button class="btn btn-sm" type="button" id="reloadDesktop">
-                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
-                        <span>Reload</span>
-                      </button>
                     </div>
-                    <p class="helper" id="instanceHint">Open the .pbix/.pbip file first; the instance list refreshes after Reload.</p>
+                    <p class="helper" id="instanceHint">Open the .pbix/.pbip file first; the instance list refreshes when you open this list.</p>
                   </div>
 
                   <div id="paneService">
@@ -223,7 +219,6 @@
                           <option value="">Loading catalog…</option>
                         </select>
                       </div>
-                      <button class="btn btn-sm" type="button" id="reloadWorkspaces">Reload</button>
                     </div>
                     <p class="helper" id="workspaceHint"></p>
                     <details class="form-advanced" id="advancedConnection">
@@ -254,7 +249,6 @@
                           <option value="">Loading catalog…</option>
                         </select>
                       </div>
-                      <button class="btn btn-sm" type="button" id="reloadReport">Reload</button>
                     </div>
                     <div class="form-row">
                       <label for="serviceReport">Report</label>
@@ -607,7 +601,6 @@
                         <option value="">Choose a semantic model…</option>
                       </select>
                     </div>
-                    <button class="btn btn-sm" type="button" id="reloadModelAnalisa">Reload</button>
                   </div>
                 </div>
               </div>
@@ -873,21 +866,18 @@
                       <label for="cmpSourceWorkspace">Workspace</label>
                       <div class="row-inline">
                         <div class="select"><select id="cmpSourceWorkspace"></select></div>
-                        <button class="btn btn-sm" type="button" id="cmpSourceWorkspaceReload" title="Reload workspace and semantic model lists">Reload</button>
                       </div>
                     </div>
                     <div class="field" data-cmp-kind="dataset">
                       <label for="cmpSourceModel">Semantic model</label>
                       <div class="row-inline">
                         <div class="select"><select id="cmpSourceModel"></select></div>
-                        <button class="btn btn-sm" type="button" id="cmpSourceModelReload" title="Reload semantic models for the selected workspace" disabled>Reload</button>
                       </div>
                     </div>
                     <div class="field" data-cmp-kind="desktop" hidden>
                       <label for="cmpSourceDesktop">Power BI Desktop instance</label>
                       <div class="row-inline">
                         <div class="select"><select id="cmpSourceDesktop"></select></div>
-                        <button class="btn btn-sm" type="button" id="cmpSourceDesktopReload" title="Reload Power BI Desktop instances">Reload</button>
                       </div>
                     </div>
                   </div>
@@ -914,21 +904,18 @@
                       <label for="cmpTargetWorkspace">Workspace</label>
                       <div class="row-inline">
                         <div class="select"><select id="cmpTargetWorkspace"></select></div>
-                        <button class="btn btn-sm" type="button" id="cmpTargetWorkspaceReload" title="Reload workspace and semantic model lists">Reload</button>
                       </div>
                     </div>
                     <div class="field" data-cmp-kind="dataset">
                       <label for="cmpTargetModel">Semantic model</label>
                       <div class="row-inline">
                         <div class="select"><select id="cmpTargetModel"></select></div>
-                        <button class="btn btn-sm" type="button" id="cmpTargetModelReload" title="Reload semantic models for the selected workspace" disabled>Reload</button>
                       </div>
                     </div>
                     <div class="field" data-cmp-kind="desktop" hidden>
                       <label for="cmpTargetDesktop">Power BI Desktop instance</label>
                       <div class="row-inline">
                         <div class="select"><select id="cmpTargetDesktop"></select></div>
-                        <button class="btn btn-sm" type="button" id="cmpTargetDesktopReload" title="Reload Power BI Desktop instances">Reload</button>
                       </div>
                     </div>
                   </div>
@@ -1047,7 +1034,6 @@
                         <option value="">Choose a semantic model…</option>
                       </select>
                     </div>
-                    <button class="btn btn-sm" type="button" id="reloadPartitionDatasets">Reload</button>
                   </div>
                 </div>
                 <div class="field">
@@ -1165,9 +1151,9 @@
                 <svg class="od-icon src-scope-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
               </button>
               <div class="src-actions">
-                <button class="btn btn-primary" id="lineageReloadBtn" type="button" disabled title="Reload lineage from Power BI Service">
+                <button class="btn btn-primary" id="lineageReloadBtn" type="button" disabled title="Refresh lineage from Power BI Service">
                   <svg class="od-icon src-build-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>
-                  <span id="lineageReloadLabel">Reload lineage</span>
+                  <span id="lineageReloadLabel">Refresh lineage</span>
                 </button>
               </div>
             </div>
@@ -1270,7 +1256,6 @@
                     <div class="form-row">
                       <label for="bakWorkspace">Workspace</label>
                       <div class="select"><select id="bakWorkspace"></select></div>
-                      <button class="btn btn-sm" id="bakReload" type="button">Reload</button>
                     </div>
                     <div class="form-grid">
                       <div class="field">
@@ -1948,7 +1933,7 @@
     <pre class="detail-code" id="analysisRawMetaJson"></pre>
   </div>
   <div class="dialog-foot">
-    <button class="btn" id="analysisRawMetaReload" type="button">Reload</button>
+    <button class="btn" id="analysisRawMetaReload" type="button">Refresh metadata</button>
     <button class="btn" id="copyAnalysisRawMeta" type="button">Copy JSON</button>
     <button class="btn btn-primary" id="doneAnalysisRawMeta" type="button">Close</button>
   </div>
@@ -1958,6 +1943,9 @@
   <input class="input combo-search" id="comboSearch" type="search" placeholder="Search options." autocomplete="off" aria-label="Search options">
   <div class="combo-list" id="comboList" role="listbox"></div>
   <div class="combo-empty" id="comboEmpty" hidden>No options</div>
+  <div class="combo-popup-foot" id="comboFoot" hidden>
+    <button class="btn btn-sm" id="comboRefreshBtn" type="button">Refresh list</button>
+  </div>
 </div>
 
 <div class="combo-popup combo-popup--multi" id="bakMultiPopup" hidden="">

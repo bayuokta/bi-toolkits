@@ -179,7 +179,7 @@ function typeOptionsHtml() {
 }
 
 // --------------------------------------------------------------- state/picker
-function loadState() {
+function loadState(refreshItems) {
   if (!apiReady()) return Promise.resolve(null);
   if (view.statePromise) return view.statePromise;
   view.loading = true;
@@ -203,11 +203,12 @@ function loadState() {
       filter.value = view.itemTypeFilter;
     }
     renderAll();
-    if (view.pickWorkspaceId) ensureWorkspaceItems(view.pickWorkspaceId);
+    if (view.pickWorkspaceId) ensureWorkspaceItems(view.pickWorkspaceId, Boolean(refreshItems));
     return data;
   }).catch(function (error) {
     view.loading = false;
     view.statePromise = null;
+    view.hint = error && error.message ? error.message : "Workspaces could not be loaded.";
     renderAll();
     reportError(error);
     return null;
@@ -252,7 +253,7 @@ function renderWorkspaceList() {
   if (!items.length) {
     box.innerHTML = '<div class="src-picker-empty">' +
       (view.workspaces.length ? "No workspaces match." :
-        escapeHtml(view.hint || "No workspaces available.")) + "</div>";
+        escapeHtml(view.hint || "No workspaces available. Sign in from Settings.")) + "</div>";
     return;
   }
   box.innerHTML = items.map(function (item) {
@@ -390,13 +391,7 @@ function openPicker() {
   }
   var scopeButton = $("#lineageScopeBtn");
   if (scopeButton) scopeButton.setAttribute("aria-expanded", "true");
-  if (!view.loaded) {
-    loadState().then(function () {
-      if (view.pickWorkspaceId) ensureWorkspaceItems(view.pickWorkspaceId);
-    });
-  } else if (view.pickWorkspaceId) {
-    ensureWorkspaceItems(view.pickWorkspaceId);
-  }
+  loadState(true);
   var search = $("#lineageWsFilter");
   if (search) search.focus();
 }
@@ -737,7 +732,7 @@ function updateControls() {
   var reload = $("#lineageReloadBtn");
   if (reload) reload.disabled = !hasTarget || loading;
   var label = $("#lineageReloadLabel");
-  if (label) label.textContent = loading ? "Loading..." : "Reload lineage";
+  if (label) label.textContent = loading ? "Loading..." : "Refresh lineage";
   ["lineageExportCsv", "lineageExportSvg", "lineageExportPng"].forEach(function (id) {
     var button = $("#" + id);
     if (button) button.disabled = !hasGraph || loading;

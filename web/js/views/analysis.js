@@ -1,4 +1,4 @@
-import { getSelectValue, setSelectOptions } from "../core/combo.js";
+import { getSelectValue, setSelectOptions, setSelectValue } from "../core/combo.js";
 import { $, $$, escapeHtml } from "../core/dom.js";
 import { fmtInt } from "../core/format.js";
 import { highlightCode } from "../core/highlight.js";
@@ -232,12 +232,17 @@ import {
 } from "./analysis-details.js";
 
   export function analysisLoad() {
-    if (!apiReady()) return Promise.resolve();
+    if (!apiReady()) return Promise.resolve("The local API is not ready.");
+    var previousWorkspace = getSelectValue("wsSelect");
     return api().get("/api/analysis/state").then(function (data) {
       var options = (data.workspaces || []).map(function (item) {
         return { value: item.id, label: item.label, data: item };
       });
-      setSelectOptions("wsSelect", options, "Choose a workspace…");
+      setSelectOptions("wsSelect", options, "Choose a workspace.");
+      var nextWorkspace = getSelectValue("wsSelect");
+      if (!nextWorkspace || nextWorkspace !== previousWorkspace) {
+        setSelectOptions("modelSelect", [], "Choose a semantic model.");
+      }
       analysisApplyPrefs(data.settings || {});
       var missing = data.credentials_missing || [];
       setChip(
@@ -247,41 +252,61 @@ import {
           ? "Not signed in"
           : "Signed in"
       );
-      $("#modelSelect") && setSelectOptions("modelSelect", [], "Choose a semantic model…");
       analysisApplyTabTools(state.analysisTab, false);
       analysisRender();
+      if (!(data.workspaces || []).length) {
+        return data.hint || "No workspaces available. Sign in from Settings.";
+      }
       return data;
     }).catch(function (error) {
       addLog("Workspaces could not be loaded: " + error.message, "warn");
+      return error.message || "Workspaces could not be loaded.";
     });
   }
 
-  export function analysisLoadDatasets() {
+  export function analysisLoadDatasets(keep) {
     var workspaceId = getSelectValue("wsSelect");
-    state.analysis = null;
-    if (!workspaceId || !apiReady()) {
-      setSelectOptions("modelSelect", [], "Choose a semantic model…");
-      analysisRender();
-      return Promise.resolve();
+    var previousModel = getSelectValue("modelSelect");
+    if (!keep) {
+      state.analysis = null;
+      state.analysisNote = "";
+      state.analysisTarget = null;
     }
-    setSelectOptions("modelSelect", [], "Loading datasets…");
-    $("#analyzeSummary").textContent = "Loading semantic models…";
+    if (!workspaceId || !apiReady()) {
+      setSelectOptions("modelSelect", [], "Choose a semantic model.");
+      if (!keep) analysisRender();
+      return Promise.resolve("Choose a workspace first.");
+    }
+    if (!keep) {
+      setSelectOptions("modelSelect", [], "Loading datasets.");
+      $("#analyzeSummary").textContent = "Loading semantic models.";
+    }
     return api().get(
       "/api/analysis/workspaces/" + encodeURIComponent(workspaceId) + "/datasets"
     ).then(function (data) {
-      setSelectOptions("modelSelect", (data.datasets || []).map(function (item) {
+      var datasets = data.datasets || [];
+      setSelectOptions("modelSelect", datasets.map(function (item) {
         return { value: item.id, label: item.name, data: item };
-      }), "Choose a semantic model…");
+      }), "Choose a semantic model.");
+      if (keep && previousModel) {
+        var exists = datasets.some(function (item) {
+          return String(item.id) === String(previousModel);
+        });
+        if (exists) setSelectValue("modelSelect", previousModel);
+      }
       $("#analyzeSummary").textContent = "Choose a semantic model to analyze.";
-      analysisRender();
+      if (!keep) analysisRender();
+      if (!datasets.length) {
+        return "This workspace has no readable semantic models.";
+      }
       return data;
     }).catch(function (error) {
-      setSelectOptions("modelSelect", [], "Choose a semantic model…");
+      if (!keep) setSelectOptions("modelSelect", [], "Choose a semantic model.");
       $("#analyzeSummary").textContent = (error.message);
       reportError(error);
+      return error.message || "Semantic models could not be loaded.";
     });
   }
-
 
   function analysisSetSubtree(target, open) {
     var item = analysisFindItem(target.kind, target.table, target.name, target.report || "");

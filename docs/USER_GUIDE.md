@@ -4,6 +4,17 @@ This guide covers the BI Tools web interface. The UI is English-only. For CLI us
 
 ## 1. Signing In and Preferences
 
+### Picker Lists and Lazy Loading
+
+All workspace, semantic model, report, Desktop instance, and other selection lists load lazily when their dropdown is opened:
+
+- If a list is empty, failed earlier, or stale, it refreshes automatically; cached options remain visible while the refresh runs.
+- When not signed in, the popup shows a clear hint such as “Sign in from Settings…” and a **Refresh list** action; after signing in, reopening the dropdown or pressing **Refresh list** loads the data again.
+- **Refresh list** in the popup footer forces a manual reload for that dropdown.
+- Dependent pickers refresh automatically when their parent selection changes (e.g. choose a workspace, then open Semantic model or Report).
+- Result/action buttons use specific verbs: **Load inventory**, **Refresh lineage**, **Refresh metadata**, **Rebuild document**. There are no generic Reload buttons beside input pickers.
+
+
 Open **Settings** first:
 
 1. Enter your tenant ID if required and click **Sign in with Microsoft 365**.
@@ -218,7 +229,7 @@ Source labels use the same M registry as workbook sheets `24_Table_Source_Mappin
 - Depth: 1–15 levels; maximum 300 graph nodes (excess nodes are reported as truncated).
 - Node type filter, zoom −/+/Fit, canvas pan/drag, click node for details.
 - **Set as root** or double-click a workspace item node to re-root the graph. Datasource nodes cannot be root.
-- **Reload lineage** forces a fresh fetch.
+- **Refresh lineage** forces a fresh fetch.
 - Relationship data comes from Fabric REST beta `relations/upstream` and `relations/downstream`, cached in memory with a short TTL.
 
 ### App reports and datasources

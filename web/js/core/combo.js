@@ -6,6 +6,16 @@ import { $, $$, escapeHtml } from "./dom.js";
 
 var comboState = { select: null, trigger: null, options: [], active: -1 };
 var selectData = {};
+var comboLoaders = {};
+var comboMeta = {};
+var comboEmptyMessage = "";
+
+function hasRealOptions(select) {
+  if (!select) return false;
+  return Array.prototype.some.call(select.options, function (option) {
+    return option.value !== "" && !option.disabled;
+  });
+}
 
 function comboLabelText(select) {
   var option = select.options[select.selectedIndex];
@@ -47,13 +57,15 @@ function buildComboList(query) {
   options.forEach(function (item, index) {
     if (item.value === selectedValue) selectedIndex = index;
   });
-  $("#comboList").innerHTML = options.map(function (item, index) {
+  $("#comboList").innerHTML = options.length ? options.map(function (item, index) {
     return '<button type="button" class="combo-option" role="option" tabindex="-1" data-index="' + index +
       '" aria-selected="' + (item.value === selectedValue ? "true" : "false") + '">' +
       escapeHtml(item.label) + "</button>";
-  }).join("");
+  }).join("") : "";
   $("#comboList").scrollTop = 0;
-  $("#comboEmpty").hidden = options.length > 0;
+  var empty = $("#comboEmpty");
+  empty.hidden = options.length > 0;
+  if (!options.length) empty.textContent = comboEmptyMessage || "No options";
   if (selectedIndex >= 0) setComboActive(selectedIndex, false);
 }
 
@@ -101,11 +113,96 @@ function openCombo(select, trigger) {
   var popup = $("#comboPopup");
   popup.hidden = false;
   trigger.setAttribute("aria-expanded", "true");
+  comboEmptyMessage = "";
   $("#comboSearch").value = "";
+  var loader = comboLoaders[select.id];
+  var foot = $("#comboFoot");
+  if (foot) foot.hidden = !loader;
+  var refreshBtn = $("#comboRefreshBtn");
+  if (refreshBtn) {
+    refreshBtn.disabled = false;
+    refreshBtn.textContent = "Refresh list";
+  }
   buildComboList("");
   $("#comboList").scrollTop = 0;
   positionCombo();
   $("#comboSearch").focus();
+  if (loader) {
+    var meta = comboMeta[select.id] || {};
+    var stale = !meta.at || Date.now() - meta.at > loader.staleMs;
+    if (!hasRealOptions(select) || meta.failed || stale) {
+      runComboLoader(select, false);
+    }
+  }
+}
+
+function runComboLoader(select, manual) {
+  var entry = select ? comboLoaders[select.id] : null;
+  if (!entry) return Promise.resolve();
+  var seq = (select._comboLoadSeq || 0) + 1;
+  select._comboLoadSeq = seq;
+  select.dataset.comboLoading = "1";
+  var isOpen = comboState.select === select;
+  var trigger = isOpen ? comboState.trigger : null;
+  if (trigger) trigger.setAttribute("aria-busy", "true");
+  var refreshBtn = $("#comboRefreshBtn");
+  if (refreshBtn && isOpen) {
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = "Loading...";
+  }
+  if (isOpen) {
+    comboEmptyMessage = "Loading...";
+    buildComboList($("#comboSearch").value);
+    positionCombo();
+  }
+  return Promise.resolve().then(function () {
+    return entry.loader({ force: Boolean(manual), selectId: select.id });
+  }).then(function (result) {
+    if (select._comboLoadSeq !== seq) return result;
+    var has = hasRealOptions(select);
+    var message = "";
+    if (typeof result === "string") message = result;
+    else if (result && typeof result === "object") {
+      message = result.message || "";
+      if (!has && result.hint) message = result.hint;
+    }
+    comboMeta[select.id] = {
+      at: Date.now(),
+      failed: !has || Boolean(result && result.failed)
+    };
+    if (comboState.select === select) {
+      comboEmptyMessage = has ? "" : (message || "No options");
+      buildComboList($("#comboSearch").value);
+      positionCombo();
+    }
+    return result;
+  }).catch(function (error) {
+    if (select._comboLoadSeq !== seq) return;
+    comboMeta[select.id] = { at: Date.now(), failed: true };
+    if (comboState.select === select) {
+      comboEmptyMessage = hasRealOptions(select)
+        ? ""
+        : (error && error.message ? error.message : String(error));
+      buildComboList($("#comboSearch").value);
+      positionCombo();
+    }
+  }).finally(function () {
+    if (select._comboLoadSeq !== seq) return;
+    delete select.dataset.comboLoading;
+    if (trigger) trigger.removeAttribute("aria-busy");
+    if (refreshBtn && comboState.select === select) {
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = "Refresh list";
+    }
+  });
+}
+
+export function registerComboLoader(id, loader, options) {
+  if (!id || typeof loader !== "function") return;
+  comboLoaders[id] = {
+    loader: loader,
+    staleMs: options && options.staleMs != null ? Number(options.staleMs) : 60000
+  };
 }
 
 function closeCombo(focusTrigger) {
@@ -202,6 +299,13 @@ export function initComboEvents() {
     if (!option) return;
     chooseComboOption(Number(option.getAttribute("data-index")));
   });
+  var comboRefresh = $("#comboRefreshBtn");
+  if (comboRefresh) {
+    comboRefresh.addEventListener("click", function () {
+      if (!comboState.select) return;
+      runComboLoader(comboState.select, true);
+    });
+  }
   document.addEventListener("click", function (event) {
     if ($("#comboPopup").hidden) return;
     if ($("#comboPopup").contains(event.target)) return;
