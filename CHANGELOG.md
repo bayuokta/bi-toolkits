@@ -10,6 +10,11 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 
 ## Belum dirilis
 
+### Dokumentasi
+
+- `README.md` ditulis ulang dalam Bahasa Inggris sebagai landing page produk yang ringkas (fitur, quick start, prasyarat, tautan dokumentasi).
+- Dokumentasi dipecah: `docs\ARCHITECTURE.md`, `docs\USER_GUIDE.md`, `docs\CLI_REFERENCE.md`, dan `docs\DEVELOPMENT.md`; `AGENTS.md` tetap menjadi aturan operasional agent dan menautkan arsitektur.
+
 ### Perubahan arsitektur (breaking)
 
 - **Menghapus database SQLite persisten** (`data\bi_tools.db`,
