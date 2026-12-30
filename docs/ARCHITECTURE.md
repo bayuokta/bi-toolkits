@@ -119,7 +119,7 @@ No Admin API or Scanner API is used.
 - `column_stats.py` — VertiPaq DMV parsing: data/hierarchy/dictionary sizes, cardinality, table rows, storage metadata, measures/functions stats.
 - `analysis_model.py` / `analysis_deps.py` — result dataclasses, model references, dependency graph, verdict logic.
 - `report_usage.py` — scans PBIR/PBIR-Legacy definitions for visual/filter/sort/formatting/visual-calculation/field-parameter usage, report-level measures, custom visuals.
-- `analysis_scan.py` - Fabric downstream report discovery for Service (the only Service discovery source), local `.pbix` definition extraction, definition scans, session cache, coverage accounting.
+- `analysis_scan.py` - Fabric downstream report discovery for Service (the only Service discovery source), App backing-report classification (shared `app_reports.py` flags/prefix, plus member REST `reports_in_group` lookup for duplicate display names), local `.pbix` definition extraction, definition scans, session cache, coverage accounting.
 - `usage_store.py` - in-memory SQLite schema and snapshot serialization for one Analysis session.
 - `usage_service.py` - XMLA model load + report scan orchestration for Service (`analyze_dataset`) and Desktop (`analyze_desktop`), coverage text, verdicts, output naming. Desktop analysis connects to `localhost:<port>` without tokens, validates the detected/selected `.pbix` against the Desktop window/model, and reads only that local report.
 - `model_health.py` / `best_practice.py` / `report_practice.py` / `report_health` exports — heuristic health findings, Tabular Editor BPA curated rules, PBI Inspector report practice score.

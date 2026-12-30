@@ -61,6 +61,7 @@ from core.usage_store import (
     connect_memory,
     field_usage,
     initialize,
+    report_cache,
     reports as stored_reports,
     save_columns,
     save_m_queries,
@@ -320,6 +321,108 @@ class DiscoverReportsTests(unittest.TestCase):
         self.assertNotIn("m1", by_id)
         self.assertNotIn("r-unrelated", by_id)
 
+    def test_fabric_downstream_marks_app_duplicate_from_member_rest(self) -> None:
+        principal = ServicePrincipal.from_values("t", "c", "s")
+        app_id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        normal_id = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+        payload = {
+            "items": [
+                {"id": normal_id, "displayName": "Monitoring Part Sales to AHASS",
+                 "type": "Report", "workspaceId": self.WS},
+                {"id": app_id, "displayName": "Monitoring Part Sales to AHASS",
+                 "type": "Report", "workspaceId": self.WS},
+            ],
+            "relations": [
+                {"itemId": normal_id, "dependentOnItemId": self.DATASET},
+                {"itemId": app_id, "dependentOnItemId": self.DATASET},
+            ],
+            "workspaces": [{"id": self.WS, "displayName": "Workspace A"}],
+        }
+        calls = []
+
+        def reports_fetcher(workspace_id):
+            calls.append(workspace_id)
+            return [
+                {"id": normal_id, "name": "Monitoring Part Sales to AHASS"},
+                {"id": app_id, "name": "[App] Monitoring Part Sales to AHASS"},
+            ]
+
+        discovery = discover_reports(
+            principal,
+            dataset_id=self.DATASET,
+            workspace_id=self.WS,
+            relations_fetcher=lambda _ws, _ds: payload,
+            reports_fetcher=reports_fetcher,
+        )
+        by_id = {entry.report_id: entry for entry in discovery.entries}
+        self.assertTrue(by_id[app_id].is_app)
+        self.assertTrue(by_id[app_id].app)
+        self.assertFalse(by_id[normal_id].is_app)
+        self.assertEqual(calls, [self.WS])
+        self.assertTrue(discovery.complete)
+
+    def test_fabric_downstream_marks_app_absent_from_member_rest(self) -> None:
+        principal = ServicePrincipal.from_values("t", "c", "s")
+        app_id = "dddddddd-dddd-dddd-dddd-dddddddddddd"
+        normal_id = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+        payload = {
+            "items": [
+                {"id": normal_id, "displayName": "Monitoring Sales In MD",
+                 "type": "Report", "workspaceId": self.WS},
+                {"id": app_id, "displayName": "Monitoring Sales In MD",
+                 "type": "Report", "workspaceId": self.WS},
+            ],
+            "relations": [
+                {"itemId": normal_id, "dependentOnItemId": self.DATASET},
+                {"itemId": app_id, "dependentOnItemId": self.DATASET},
+            ],
+            "workspaces": [{"id": self.WS, "displayName": "Workspace A"}],
+        }
+        discovery = discover_reports(
+            principal,
+            dataset_id=self.DATASET,
+            workspace_id=self.WS,
+            relations_fetcher=lambda _ws, _ds: payload,
+            reports_fetcher=lambda _ws: [
+                {"id": normal_id, "name": "Monitoring Sales In MD"}
+            ],
+        )
+        by_id = {entry.report_id: entry for entry in discovery.entries}
+        self.assertTrue(by_id[app_id].is_app)
+        self.assertFalse(by_id[normal_id].is_app)
+
+    def test_fabric_downstream_marks_app_flag_without_member_lookup(self) -> None:
+        principal = ServicePrincipal.from_values("t", "c", "s")
+        app_id = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+        normal_id = "abababab-abab-abab-abab-abababababab"
+        payload = {
+            "items": [
+                {"id": normal_id, "displayName": "Sales report",
+                 "type": "Report", "workspaceId": self.WS},
+                {"id": app_id, "displayName": "Sales report",
+                 "type": "Report", "workspaceId": self.WS, "isApp": True},
+            ],
+            "relations": [
+                {"itemId": normal_id, "dependentOnItemId": self.DATASET},
+                {"itemId": app_id, "dependentOnItemId": self.DATASET},
+            ],
+            "workspaces": [{"id": self.WS, "displayName": "Workspace A"}],
+        }
+
+        def unexpected(_workspace_id):
+            raise AssertionError("member REST lookup should be skipped")
+
+        discovery = discover_reports(
+            principal,
+            dataset_id=self.DATASET,
+            workspace_id=self.WS,
+            relations_fetcher=lambda _ws, _ds: payload,
+            reports_fetcher=unexpected,
+        )
+        by_id = {entry.report_id: entry for entry in discovery.entries}
+        self.assertTrue(by_id[app_id].is_app)
+        self.assertFalse(by_id[normal_id].is_app)
+
     def test_fabric_downstream_can_limit_to_model_workspace(self) -> None:
         principal = ServicePrincipal.from_values("t", "c", "s")
         discovery = discover_reports(
@@ -444,6 +547,23 @@ class ScanReportsTests(unittest.TestCase):
         self.assertEqual(counters.scanned, 1)
         self.assertEqual(counters.personal, 0)
         self.assertEqual(stored_reports(self.conn, "ds")[0]["workspace_name"], "PersonalWorkspace User")
+
+    def test_app_flag_without_prefix_is_skipped(self) -> None:
+        entries = [
+            ReportEntry(
+                report_id="r-app-flag",
+                name="Sales report",
+                workspace_id="ws",
+                report_format="PBIR",
+                app=True,
+            )
+        ]
+        calls = []
+        counters = self.scan(entries=entries, loader=lambda e: calls.append(e.report_id))
+        self.assertEqual(calls, [])
+        self.assertEqual(counters.app, 1)
+        self.assertEqual(counters.total, 1)
+        self.assertEqual(report_cache(self.conn, "ds")["r-app-flag"]["status"], "app")
 
     def test_app_report_is_skipped(self) -> None:
         calls: list[str] = []

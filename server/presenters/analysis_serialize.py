@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from core.analysis_common import is_counted_reference
+from core.app_reports import is_app_name
 from core.best_practice import build_best_practice, curated_rules
 from core.model_health import broken_visual_counts, build_health
 from core.relationship_export import relationship_row, relationship_status_and_usage
@@ -1086,7 +1087,8 @@ def serialize_result(
             except json.JSONDecodeError:
                 practice_rules = []
         name = str(item.get("report_name") or item.get("name") or "")
-        is_app = "[app]" in name.casefold()
+        status = str(item.get("status") or "")
+        is_app = status == "app" or is_app_name(name)
         reports.append(
             {
                 "report_id": report_id,
@@ -1100,7 +1102,7 @@ def serialize_result(
                 ),
                 "report_type": "Apps" if is_app else report_type,
                 "report_source": report_source,
-                "status": str(item.get("status") or ""),
+                "status": status,
                 "message": str(item.get("message") or ""),
                 "modified_at": str(item.get("modified_at") or ""),
                 "page_count": int(item.get("page_count") or 0),

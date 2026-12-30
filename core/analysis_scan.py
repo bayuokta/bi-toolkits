@@ -8,7 +8,7 @@ definisi report hanya hidup di koneksi SQLite ``:memory:`` milik sesi analisa.
 from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 from .analysis_common import Log, Progress
@@ -19,6 +19,11 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from .app_reports import (
+    APP_ZERO_WIDTH,
+    is_app_name,
+    looks_like_app,
+)
 from .fabric_api import (
     DefinitionPart,
     PBIR,
@@ -28,6 +33,7 @@ from .fabric_api import (
     ServiceReportRef,
 )
 from .pbix import extract_pbix_definition
+from .powerbi_rest import PowerBIClient
 from .usage_store import mark_reports_inactive, report_cache, save_report
 from .api import ApiError
 from .auth import EntraTokens, fabric_provider
@@ -40,10 +46,6 @@ SUPPORTED_FORMATS = {PBIR, PBIR_LEGACY}
 FORMAT_RDL = "RDL"
 
 PERSONAL_WORKSPACE_TYPES = {"PersonalGroup", "Personal"}
-
-APP_REPORT_PREFIX = "[app]"
-
-APP_ZERO_WIDTH = {0x200B: None, 0x200C: None, 0x200D: None, 0xFEFF: None}
 
 INACCESSIBLE_STATUSES = {401, 403, 404}
 
@@ -94,6 +96,7 @@ class ReportEntry:
     source: str = "member"
     workspace_name: str = ""
     workspace_type: str = ""
+    app: bool = False
 
     @property
     def personal(self) -> bool:
@@ -116,8 +119,7 @@ class ReportEntry:
     @property
     def is_app(self) -> bool:
         """True untuk report yang berasal dari fitur Power BI App (``[App] …``)."""
-        name = self.name.translate(APP_ZERO_WIDTH).strip().casefold()
-        return name.startswith(APP_REPORT_PREFIX)
+        return bool(self.app) or is_app_name(self.name)
 
     @property
     def supported(self) -> bool:
@@ -153,7 +155,95 @@ def _entry_from_downstream(
         modified_at="",
         source=source,
         workspace_name=workspace_names.get(workspace_id, ""),
+        app=looks_like_app(item),
     )
+
+
+def _workspace_member_reports(
+    principal: Any,
+    workspace_id: str,
+    *,
+    reports_fetcher: Callable[[str], list[dict[str, Any]]] | None = None,
+    log: Log = _silent,
+) -> dict[str, dict[str, Any]]:
+    """Peta report_id -> baris member REST untuk satu workspace."""
+    if reports_fetcher is not None:
+        rows = reports_fetcher(workspace_id)
+    else:
+        client = PowerBIClient(principal, log=log)
+        try:
+            rows = client.reports_in_group(workspace_id)
+        finally:
+            client.close()
+    mapping: dict[str, dict[str, Any]] = {}
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        ident = str(row.get("id") or "").strip().casefold()
+        if ident:
+            mapping[ident] = row
+    return mapping
+
+
+def _resolve_app_entries(
+    principal: Any,
+    entries: dict[str, ReportEntry],
+    *,
+    reports_fetcher: Callable[[str], list[dict[str, Any]]] | None = None,
+    log: Log = _silent,
+    notes: list[str] | None = None,
+) -> dict[str, ReportEntry]:
+    """Tandai entry report backing App yang namanya sama dengan report sumber.
+
+    Fabric downstream dapat mengembalikan backing report App dengan
+    ``displayName`` yang sama dan tanpa prefix ``[App]``. Untuk kelompok nama
+    duplikat di workspace yang sama, daftar report member REST diperiksa:
+    report yang di REST bernama ``[App] ...``/ber-flag App atau tidak muncul di
+    daftar (padahal duplikatnya muncul) ditandai App.
+    """
+    resolved = dict(entries)
+    grouped: dict[tuple[str, str], list[str]] = {}
+    for report_id, entry in resolved.items():
+        if entry.is_app or not entry.workspace_id:
+            continue
+        name = str(entry.name or "").translate(APP_ZERO_WIDTH).strip().casefold()
+        if not name:
+            continue
+        grouped.setdefault((entry.workspace_id, name), []).append(report_id)
+    workspaces = sorted(
+        {
+            workspace_id
+            for (workspace_id, _name), ids in grouped.items()
+            if len(ids) > 1
+        }
+    )
+    for workspace_id in workspaces:
+        try:
+            rows = _workspace_member_reports(
+                principal,
+                workspace_id,
+                reports_fetcher=reports_fetcher,
+                log=log,
+            )
+        except Exception as exc:  # noqa: BLE001 - tetap lanjut tanpa penanda
+            message = (
+                f"App report lookup failed for workspace {workspace_id[:8]}: {exc}"
+            )
+            if notes is not None:
+                notes.append(message)
+            log(message)
+            continue
+        for (group_workspace, _name), ids in grouped.items():
+            if group_workspace != workspace_id:
+                continue
+            present = [ident for ident in ids if ident.casefold() in rows]
+            for ident in ids:
+                row = rows.get(ident.casefold())
+                if (row is not None and looks_like_app(row)) or (
+                    row is None and len(ids) > 1 and present
+                ):
+                    resolved[ident] = replace(resolved[ident], app=True)
+    return resolved
 
 
 @dataclass(frozen=True)
@@ -174,6 +264,7 @@ def discover_reports(
     include_other_workspaces: bool = True,
     log: Log = _silent,
     relations_fetcher: Callable[[str, str], dict[str, Any]] | None = None,
+    reports_fetcher: Callable[[str], list[dict[str, Any]]] | None = None,
 ) -> ReportDiscovery:
     """Daftar report downstream langsung sebuah dataset lewat Fabric REST beta.
 
@@ -252,8 +343,15 @@ def discover_reports(
             continue
         entries.setdefault(entry.report_id, entry)
 
+    resolved = _resolve_app_entries(
+        principal,
+        entries,
+        reports_fetcher=reports_fetcher,
+        log=log,
+        notes=notes,
+    )
     ordered = sorted(
-        entries.values(), key=lambda item: (item.name.casefold(), item.report_id)
+        resolved.values(), key=lambda item: (item.name.casefold(), item.report_id)
     )
     return ReportDiscovery(ordered, "fabric-downstream", notes, complete=True)
 

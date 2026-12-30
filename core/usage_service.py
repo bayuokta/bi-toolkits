@@ -65,8 +65,6 @@ from .analysis_scan import (  # noqa: F401 - re-export pemakai lama
     FORMAT_RDL,
     INACCESSIBLE_RETRY_HOURS,
     INACCESSIBLE_STATUSES,
-    APP_REPORT_PREFIX,
-    APP_ZERO_WIDTH,
     PERSONAL_WORKSPACE_TYPES,
     SUPPORTED_FORMATS,
     ReportEntry,

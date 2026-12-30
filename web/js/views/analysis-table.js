@@ -163,7 +163,8 @@ import {
     ((result && result.reports) || []).forEach(function (report, index) {
       var reportId = report.report_id || String(index);
       var reportName = report.report_name || report.report_id || "(report)";
-      var isApp = /\[App\]/i.test(reportName);
+      var isApp = report.report_type === "Apps" || report.status === "app" ||
+        /\[App\]/i.test(reportName);
       var reportType = report.report_type || (isApp ? "Apps" : "Local report");
       var reportSource = report.report_source || report.format || "—";
       var rootMatch = !query || [

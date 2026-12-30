@@ -623,6 +623,27 @@ class AnalysisPresenterTests(unittest.TestCase):
         self.assertIsNotNone(kwargs["session"])
         self.assertEqual(payload["dataset"]["id"], DATASET)
 
+    def test_serialize_app_status_marks_report_type_apps(self) -> None:
+        result = fake_result()
+        result.reports = [
+            {
+                "report_id": "report-app",
+                "report_name": "Monitoring Part Sales to AHASS",
+                "workspace_id": WORKSPACE,
+                "workspace_name": "Workspace Uji",
+                "report_format": "PBIR",
+                "status": "app",
+                "message": "Skipped: App backing report.",
+                "modified_at": "",
+                "page_count": 0,
+                "visual_count": 0,
+            }
+        ]
+        data = presenter.serialize_result(result)
+        self.assertEqual(data["reports"][0]["report_type"], "Apps")
+        self.assertEqual(data["reports"][0]["status"], "app")
+        self.assertEqual(data["reports"][0]["report_source"], "Service")
+
     def test_serialize_local_result_marks_local_report_source(self) -> None:
         path = self.root / "Sales.pbix"
         path.write_bytes(b"x")
