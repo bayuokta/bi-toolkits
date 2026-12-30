@@ -29,6 +29,32 @@ from core.xmla_client import XmlaError, open_client, workspace_endpoint
 from ..settings_store import SettingsStore
 from .analysis_sessions import _session_result
 
+
+def _is_local_result(result: Any) -> bool:
+    return str(getattr(result, "method", "") or "").casefold() == "local"
+
+
+def _open_local_xmla(result: Any) -> Any:
+    port = int(getattr(result, "local_port", 0) or 0)
+    catalog = str(
+        getattr(result, "local_catalog", "")
+        or getattr(result, "dataset_name", "")
+        or ""
+    ).strip()
+    if not port or not catalog:
+        raise ExtractionError(
+            "The local Power BI Desktop connection is not available in this "
+            "session. Run the analysis again."
+        )
+    try:
+        return open_client(port=port, catalog=catalog, interactive=False)
+    except XmlaError as exc:
+        raise ExtractionError(
+            f"Cannot connect to Power BI Desktop at localhost:{port}: {exc}\n"
+            "Open the .pbix file in Power BI Desktop and try again."
+        ) from exc
+
+
 def _find_analysis(
     result: Any, kind: str, table: str, name: str, report_id: str = ""
 ) -> Any:
@@ -110,30 +136,33 @@ def preview_payload(
     node_name = str(
         getattr(node, "measure", "") or getattr(node, "column", "") or name
     )
-    principal: Any = store.auth()
-    principal.validate()
     query = build_raw_query(
         "measure" if str(kind).lower() == "measure" else "column",
         node_table,
         node_name,
         limit=limit,
     )
-    tokens = EntraTokens(principal)
-    endpoint = workspace_endpoint(
-        principal.tenant_id or "myorg", result.workspace_name
-    )
-    try:
-        client = open_client(
-            endpoint=endpoint,
-            catalog=result.dataset_name,
-            tokens=tokens,
-            interactive=getattr(principal, "interactive_xmla", False),
+    if _is_local_result(result):
+        client = _open_local_xmla(result)
+    else:
+        principal: Any = store.auth()
+        principal.validate()
+        tokens = EntraTokens(principal)
+        endpoint = workspace_endpoint(
+            principal.tenant_id or "myorg", result.workspace_name
         )
-    except XmlaError as exc:
-        raise ExtractionError(
-            f"Cannot connect to the XMLA workspace '{result.workspace_name}': "
-            f"{exc}\nMake sure XMLA Read is enabled and the account can access the workspace."
-        ) from exc
+        try:
+            client = open_client(
+                endpoint=endpoint,
+                catalog=result.dataset_name,
+                tokens=tokens,
+                interactive=getattr(principal, "interactive_xmla", False),
+            )
+        except XmlaError as exc:
+            raise ExtractionError(
+                f"Cannot connect to the XMLA workspace '{result.workspace_name}': "
+                f"{exc}\nMake sure XMLA Read is enabled and the account can access the workspace."
+            ) from exc
     try:
         rows = client.query_sql(query, timeout=QUERY_TIMEOUT)
     except XmlaError as exc:
@@ -229,24 +258,27 @@ def raw_metadata_payload(
             node_name = str(getattr(node, "column", "") or name)
             column_id = int(getattr(node, "column_id", 0) or 0)
             dmv = COLUMN_DMV
-    principal: Any = store.auth()
-    principal.validate()
-    tokens = EntraTokens(principal)
-    endpoint = workspace_endpoint(
-        principal.tenant_id or "myorg", result.workspace_name
-    )
-    try:
-        client = open_client(
-            endpoint=endpoint,
-            catalog=result.dataset_name,
-            tokens=tokens,
-            interactive=getattr(principal, "interactive_xmla", False),
+    if _is_local_result(result):
+        client = _open_local_xmla(result)
+    else:
+        principal: Any = store.auth()
+        principal.validate()
+        tokens = EntraTokens(principal)
+        endpoint = workspace_endpoint(
+            principal.tenant_id or "myorg", result.workspace_name
         )
-    except XmlaError as exc:
-        raise ExtractionError(
-            f"Cannot connect to the XMLA workspace '{result.workspace_name}': "
-            f"{exc}\nMake sure XMLA Read is enabled and the account can access the workspace."
-        ) from exc
+        try:
+            client = open_client(
+                endpoint=endpoint,
+                catalog=result.dataset_name,
+                tokens=tokens,
+                interactive=getattr(principal, "interactive_xmla", False),
+            )
+        except XmlaError as exc:
+            raise ExtractionError(
+                f"Cannot connect to the XMLA workspace '{result.workspace_name}': "
+                f"{exc}\nMake sure XMLA Read is enabled and the account can access the workspace."
+            ) from exc
     try:
         tables = client.query(TABLE_DMV)
         rows = client.query(dmv)
@@ -277,8 +309,30 @@ def raw_metadata_payload(
 def tmsl_payload(
     store: SettingsStore, dataset_id: str, log: Any = None
 ) -> dict[str, Any]:
-    """Ambil TMSL semantic model dari Fabric API (bukan TOM)."""
+    """Ambil TMSL model: Fabric API untuk Service, TOM worker untuk Desktop."""
     result = _session_result(dataset_id)
+    if _is_local_result(result):
+        port = int(getattr(result, "local_port", 0) or 0)
+        catalog = str(
+            getattr(result, "local_catalog", "")
+            or getattr(result, "dataset_name", "")
+            or ""
+        ).strip()
+        if not port or not catalog:
+            raise ExtractionError(
+                "The local Power BI Desktop connection is not available in this "
+                "session. Run the analysis again."
+            )
+        from core.tom_worker_client import get_tom_worker
+
+        worker = get_tom_worker(f"localhost:{port}", catalog, log=log)
+        text = worker.tmsl()
+        return {
+            "model": result.dataset_name,
+            "workspace": f"Power BI Desktop localhost:{port}",
+            "tmsl": text,
+            "bytes": len(text.encode("utf-8")),
+        }
     principal: Any = store.auth()
     principal.validate()
     tokens = EntraTokens(principal)

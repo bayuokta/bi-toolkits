@@ -284,6 +284,8 @@ class AnalysisResult:
     reports_included: bool = True
     source_label: str = ""
     source_file: str = ""
+    local_port: int = 0
+    local_catalog: str = ""
 
     @property
     def unused(self) -> list[ColumnAnalysis]:

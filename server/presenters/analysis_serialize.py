@@ -1125,7 +1125,7 @@ def serialize_result(
                     if str(getattr(result, "method", "")).casefold() == "local"
                     else ""
                 ),
-                "report_url": report_url(workspace_id, report_id),
+                "report_url": "" if local else report_url(workspace_id, report_id),
                 "pages": [
                     {
                         "page_id": str(page.get("page_id") or ""),

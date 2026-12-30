@@ -12,6 +12,7 @@ tinggal di modul ``analysis_*`` dan di-re-export di sini untuk kompatibilitas.
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 from pathlib import Path
 from typing import Any, Mapping
@@ -27,10 +28,12 @@ from core.fabric_api import (
     ReportDefinition,
     ServiceReportRef,
 )
-from core.requests import AnalysisRequest
-from core.usage_service import analyze_dataset
+from core.pbix import validate_desktop_report
+from core.requests import AnalysisRequest, DesktopAnalysisRequest
+from core.usage_service import analyze_dataset, analyze_desktop
 from core.usage_store import report_detail
 from core.workspace_directory import resolve_names
+from core.xmla_client import list_instances
 
 from .. import settings as keys
 from ..settings_store import SettingsStore
@@ -158,6 +161,44 @@ def save_preferences(store: SettingsStore, payload: Mapping[str, Any]) -> dict[s
         }
     )
     return analysis_settings(store)
+
+
+def desktop_instances_payload() -> dict[str, Any]:
+    """Daftar instance Power BI Desktop aktif untuk tab Desktop Analisa."""
+    try:
+        items = list(list_instances())
+    except Exception as exc:  # noqa: BLE001 - dilaporkan sebagai hint
+        return {
+            "instances": [],
+            "hint": f"The Power BI Desktop instances could not be read: {exc}",
+        }
+    if not items:
+        hint = (
+            "No Power BI Desktop instance is open. Open a .pbix file in Power BI "
+            "Desktop, then refresh the list."
+        )
+    elif len(items) == 1:
+        hint = "One instance was found and selected automatically."
+    else:
+        hint = (
+            "More than one Power BI Desktop instance is open. Choose the "
+            "matching one."
+        )
+    return {
+        "instances": [
+            {
+                "port": item.port,
+                "catalog": item.catalog,
+                "file_name": item.file_name,
+                "file_path": item.file_path,
+                "model_name": item.model_name,
+                "modified": item.modified,
+                "label": item.label,
+            }
+            for item in items
+        ],
+        "hint": hint,
+    }
 
 
 def build_state(store: SettingsStore) -> dict[str, Any]:
@@ -433,9 +474,92 @@ def lineage_payload(
 
 
 
+def _run_desktop_job(
+    payload: Mapping[str, Any], log: Any, cancel: Any
+) -> dict[str, Any]:
+    port_raw = payload.get("port")
+    catalog = str(payload.get("catalog") or "").strip()
+    if port_raw in (None, "") or not catalog:
+        raise ExtractionError("Choose a Power BI Desktop instance first.")
+    try:
+        port = int(port_raw)
+    except (TypeError, ValueError) as exc:
+        raise ExtractionError(
+            f"Invalid Power BI Desktop instance port: {port_raw}."
+        ) from exc
+    instances = list(list_instances())
+    match = next(
+        (
+            item
+            for item in instances
+            if int(item.port) == port and item.catalog == catalog
+        ),
+        None,
+    )
+    if match is None:
+        raise ExtractionError(
+            "The selected Power BI Desktop instance is no longer open. Refresh "
+            "the instance list and choose it again."
+        )
+    include_reports = bool(payload.get("include_reports", True))
+    report_text = str(payload.get("report_path") or "").strip()
+    if include_reports and not report_text:
+        report_text = str(match.file_path or "").strip()
+    dataset_name = (
+        (match.file_name or "").strip()
+        or (match.model_name or "").strip()
+        or catalog
+    )
+    if match.file_path:
+        dataset_name = Path(match.file_path).stem or dataset_name
+    request = DesktopAnalysisRequest(
+        port=port,
+        catalog=catalog,
+        dataset_name=dataset_name,
+        report_path=Path(report_text) if report_text else None,
+        include_reports=include_reports,
+        expected_file_name=match.file_name,
+    )
+    if include_reports:
+        if match.file_path:
+            chosen = request.report_path.expanduser().resolve()
+            detected = Path(match.file_path).expanduser().resolve()
+            if os.path.normcase(str(chosen)) != os.path.normcase(str(detected)):
+                raise ExtractionError(
+                    f"The selected .pbix '{chosen}' does not match the file open "
+                    f"in Power BI Desktop '{detected}'. Choose the .pbix that is "
+                    "open in Power BI Desktop, or turn off Include report usage "
+                    "to analyze the model only."
+                )
+        validate_desktop_report(
+            request.report_path,
+            expected_name=match.file_name,
+        )
+
+    def progress(index: int, total: int, name: str) -> None:
+        log(f"Report {index}/{total}: {name}")
+
+    session = _session(request.dataset_id)
+    with session.lock:
+        result = analyze_desktop(
+            **request.to_run_kwargs(),
+            session=session.conn,
+            log=log,
+            progress=progress,
+            should_stop=cancel.is_set,
+        )
+        session.definitions.clear()
+    return serialize_result(result)
+
+
 def run_job(
     store: SettingsStore, payload: Mapping[str, Any], log: Any, cancel: Any
 ) -> dict[str, Any]:
+    source = str(payload.get("source") or "service").strip().lower()
+    if source == "desktop":
+        return _run_desktop_job(payload, log, cancel)
+    if source not in {"", "service"}:
+        raise ExtractionError(f"Unknown analysis source: {source}.")
     workspace_id = str(payload.get("workspace_id") or "").strip()
     dataset_id = str(payload.get("dataset_id") or "").strip()
     if not workspace_id or not dataset_id:

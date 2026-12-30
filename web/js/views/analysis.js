@@ -1,4 +1,4 @@
-import { getSelectValue, setSelectOptions, setSelectValue } from "../core/combo.js";
+import { getSelectItem, getSelectValue, setSelectOptions, setSelectValue } from "../core/combo.js";
 import { $, $$, escapeHtml } from "../core/dom.js";
 import { fmtInt } from "../core/format.js";
 import { highlightCode } from "../core/highlight.js";
@@ -112,6 +112,7 @@ import {
   analysisNote,
   analysisPayload,
   analysisReportUrl,
+  analysisSyncReportOptions,
   analysisTargetLabel,
   tStatus,
 } from "./analysis-shared.js";
@@ -244,6 +245,7 @@ import {
         setSelectOptions("modelSelect", [], "Choose a semantic model.");
       }
       analysisApplyPrefs(data.settings || {});
+      analysisApplySourceUI();
       var missing = data.credentials_missing || [];
       setChip(
         $("#spStatus"),
@@ -262,6 +264,119 @@ import {
       addLog("Workspaces could not be loaded: " + error.message, "warn");
       return error.message || "Workspaces could not be loaded.";
     });
+  }
+
+  function analysisApplySourceUI() {
+    var desktop = state.analysisSource === "desktop";
+    var serviceButton = $("#analysisSrcService");
+    var desktopButton = $("#analysisSrcDesktop");
+    if (serviceButton) {
+      serviceButton.setAttribute("aria-pressed", String(!desktop));
+    }
+    if (desktopButton) {
+      desktopButton.setAttribute("aria-pressed", String(desktop));
+    }
+    var servicePane = $("#analysisPaneService");
+    var desktopPane = $("#analysisPaneDesktop");
+    if (servicePane) servicePane.hidden = desktop;
+    if (desktopPane) desktopPane.hidden = !desktop;
+    var hint = $("#analysisSourceHint");
+    if (hint) {
+      hint.textContent = desktop
+        ? "Reads the open Power BI Desktop model and its saved .pbix report."
+        : "Reads a published semantic model from Power BI Service.";
+    }
+    analysisSyncReportOptions();
+  }
+
+  export function analysisSetSource(source) {
+    var next = source === "desktop" ? "desktop" : "service";
+    if (next === state.analysisSource) {
+      analysisApplySourceUI();
+      return;
+    }
+    state.analysisSource = next;
+    state.analysis = null;
+    state.analysisNote = "";
+    state.analysisTarget = null;
+    analysisApplySourceUI();
+    analysisRender();
+  }
+
+  export function analysisLoadInstances() {
+    if (!apiReady()) return Promise.resolve("The local API is not ready.");
+    return api().get("/api/analysis/desktop-instances").then(function (data) {
+      var items = data.instances || [];
+      state.analysisDesktopInstances = items;
+      var options = items.map(function (item) {
+        return {
+          value: String(item.port) + "|" + item.catalog,
+          label: item.label,
+          data: item
+        };
+      });
+      setSelectOptions("analysisDesktopInstance", options, "Choose an open Desktop instance.");
+      if (!getSelectValue("analysisDesktopInstance") && items.length === 1) {
+        setSelectValue(
+          "analysisDesktopInstance",
+          String(items[0].port) + "|" + items[0].catalog
+        );
+      }
+      var hint = $("#analysisInstanceHint");
+      if (hint) {
+        hint.textContent = data.hint || "Choose an open Power BI Desktop instance.";
+      }
+      analysisDesktopInstanceChanged();
+      if (!items.length) {
+        return data.hint || "No Power BI Desktop instance is open.";
+      }
+      return data;
+    }).catch(function (error) {
+      addLog("The Power BI Desktop instance list could not be loaded: " + error.message, "warn");
+      return error.message || "The Power BI Desktop instance list could not be loaded.";
+    });
+  }
+
+  export function analysisDesktopInstanceChanged() {
+    var selected = getSelectItem("analysisDesktopInstance");
+    var item = selected && selected.data ? selected.data : null;
+    var previous = state.analysisDesktopInstance;
+    var changed = !previous || !item ||
+      Number(previous.port) !== Number(item.port) ||
+      String(previous.catalog || "") !== String(item.catalog || "");
+    state.analysisDesktopInstance = item;
+    if (changed) {
+      state.analysis = null;
+      state.analysisNote = "";
+      state.analysisTarget = null;
+    }
+    if (item && item.file_path) {
+      state.analysisReportPath = item.file_path;
+      state.analysisReportAuto = true;
+    } else if (changed) {
+      state.analysisReportPath = "";
+      state.analysisReportAuto = false;
+    }
+    var input = $("#analysisReportPath");
+    if (input) input.value = state.analysisReportPath || "";
+    analysisSyncReportOptions();
+    if (changed) analysisRender();
+  }
+
+  export function analysisSetReportPath(path) {
+    var next = String(path || "").trim();
+    if (!next) return;
+    if (next !== state.analysisReportPath) {
+      state.analysis = null;
+      state.analysisNote = "";
+      state.analysisTarget = null;
+    }
+    state.analysisReportPath = next;
+    state.analysisReportAuto = false;
+    var input = $("#analysisReportPath");
+    if (input) input.value = next;
+    analysisSyncReportOptions();
+    analysisRender();
   }
 
   export function analysisLoadDatasets(keep) {
@@ -720,13 +835,28 @@ import {
 
   export function analysisRun() {
     if (!apiReady()) return;
-    if (!getSelectValue("wsSelect") || !getSelectValue("modelSelect")) {
-      toast("Choose a workspace and semantic model first");
-      return;
+    var desktop = state.analysisSource === "desktop";
+    var target;
+    if (desktop) {
+      var instance = state.analysisDesktopInstance;
+      if (!instance) {
+        toast("Choose a Power BI Desktop instance first");
+        return;
+      }
+      if ($("#includeReports").checked && !state.analysisReportPath) {
+        toast("Choose the report .pbix or turn off Include report usage");
+        return;
+      }
+      target = "desktop:" + instance.port + ":" + instance.catalog;
+    } else {
+      if (!getSelectValue("wsSelect") || !getSelectValue("modelSelect")) {
+        toast("Choose a workspace and semantic model first");
+        return;
+      }
+      target = getSelectValue("modelSelect");
     }
     state.analysisRunning = true;
-    state.analysisTarget = getSelectValue("modelSelect");
-    var target = state.analysisTarget;
+    state.analysisTarget = target;
     $("#stopAnalyze").hidden = false;
     $("#analyzeSummary").textContent = "Analyzing the semantic model…";
     startJob({
@@ -738,7 +868,15 @@ import {
       onDone: function (snapshot) {
         state.analysisRunning = false;
         $("#stopAnalyze").hidden = true;
-        var same = target === getSelectValue("modelSelect");
+        var same;
+        if (desktop) {
+          var current = state.analysisDesktopInstance;
+          same = state.analysisSource === "desktop" && Boolean(current) &&
+            target === "desktop:" + current.port + ":" + current.catalog;
+        } else {
+          same = state.analysisSource === "service" &&
+            target === getSelectValue("modelSelect");
+        }
         state.analysisTarget = null;
         if (!same) {
           toast("Analysis finished for a previous model and was not applied.");

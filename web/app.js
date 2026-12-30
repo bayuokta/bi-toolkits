@@ -51,6 +51,7 @@ import {
   analysisCloseMenu,
   analysisCloseSubmenu,
   analysisCopyItemJson,
+  analysisDesktopInstanceChanged,
   analysisExport,
   analysisExportLineageImage,
   analysisHealthOpen,
@@ -74,6 +75,7 @@ import {
   analysisLineageZoomBy,
   analysisLoad,
   analysisLoadDatasets,
+  analysisLoadInstances,
   analysisLoadLineage,
   analysisMoveRelNode,
   analysisNote,
@@ -94,7 +96,9 @@ import {
   analysisRunMenuAction,
   analysisRunPreview,
   analysisSavePrefs,
+  analysisSetReportPath,
   analysisSetSort,
+  analysisSetSource,
   analysisSetTab,
   analysisSetZoom,
   analysisStop,
@@ -528,6 +532,9 @@ function browseRow(name, target, isDir, selected) {
       if (!getSelectValue("wsSelect")) return "Choose a workspace first.";
       return analysisLoadDatasets(true);
     }, { staleMs: 60000 });
+    registerComboLoader("analysisDesktopInstance", function () {
+      return analysisLoadInstances();
+    }, { staleMs: 15000 });
     registerComboLoader("partitionWsSelect", function () {
       return partitionLoadState();
     }, { staleMs: 60000 });
@@ -801,6 +808,20 @@ function browseRow(name, target, isDir, selected) {
     $("#runAnalyze").addEventListener("click", analysisRun);
     $("#analyzeFromEmpty").addEventListener("click", analysisRun);
     $("#stopAnalyze").addEventListener("click", analysisStop);
+    $("#analysisSrcService").addEventListener("click", function () {
+      analysisSetSource("service");
+    });
+    $("#analysisSrcDesktop").addEventListener("click", function () {
+      analysisSetSource("desktop");
+    });
+    $("#analysisDesktopInstance").addEventListener("change", function () {
+      analysisDesktopInstanceChanged();
+    });
+    $("#analysisPickReport").addEventListener("click", function () {
+      openFilePicker(state.analysisReportPath || "", ".pbix", function (chosen) {
+        analysisSetReportPath(chosen);
+      });
+    });
     $("#wsSelect").addEventListener("change", function () {
       analysisLoadDatasets();
     });

@@ -1,11 +1,13 @@
 /* Ekspor halaman Analisa: lineage (node/edge), dependensi, objek JSON/XLSX,
  * uses XLSX, seluruh tab workbook, dan teks Mermaid untuk graph lineage. */
 
-import { getSelectValue } from "../core/combo.js";
 import { state } from "../core/state.js";
 import { api, apiReady } from "../core/api.js";
 import { toast } from "../core/ui.js";
 import { reportError } from "../core/jobs.js";
+import {
+  analysisDatasetId,
+} from "./analysis-shared.js";
 import {
   copyTextValue,
 } from "./analysis-menu.js";
@@ -16,7 +18,7 @@ import {
   export function analysisExportLineage(target, format) {
     if (!apiReady()) return;
     api().post("/api/analysis/lineage/export", {
-      dataset_id: getSelectValue("modelSelect"),
+      dataset_id: analysisDatasetId(),
       kind: target.kind,
       table: target.table,
       name: target.name,
@@ -37,7 +39,7 @@ import {
   export function analysisExportDependencies(target) {
     if (!apiReady()) return;
     api().post("/api/analysis/dependencies/export", {
-      dataset_id: getSelectValue("modelSelect"),
+      dataset_id: analysisDatasetId(),
       kind: target.kind,
       table: target.table,
       name: target.name
@@ -54,7 +56,7 @@ import {
   export function analysisExportObject(target, mode) {
     if (!apiReady()) return;
     api().post("/api/analysis/export/object", {
-      dataset_id: getSelectValue("modelSelect"),
+      dataset_id: analysisDatasetId(),
       kind: target.kind,
       table: target.table,
       name: target.name,
@@ -68,7 +70,7 @@ import {
   export function analysisExportUses(target) {
     if (!apiReady()) return;
     api().post("/api/analysis/export/uses", {
-      dataset_id: getSelectValue("modelSelect"),
+      dataset_id: analysisDatasetId(),
       kind: target.kind,
       table: target.table,
       name: target.name
@@ -80,7 +82,7 @@ import {
   }
   export function analysisCopyMermaid(target) {
     if (!apiReady()) return;
-    var datasetId = getSelectValue("modelSelect");
+    var datasetId = analysisDatasetId();
     if (!datasetId) return;
     var path = "/api/analysis/lineage?dataset_id=" + encodeURIComponent(datasetId) +
       "&kind=" + encodeURIComponent(target.kind) +
@@ -92,7 +94,7 @@ import {
     }).catch(reportError);
   }
   export function analysisExport() {
-    if (!apiReady() || !getSelectValue("modelSelect")) {
+    if (!apiReady() || !analysisDatasetId()) {
       toast("Choose a semantic model first");
       return;
     }
@@ -105,7 +107,7 @@ import {
       return;
     }
     api().post("/api/analysis/export", {
-      dataset_id: getSelectValue("modelSelect"),
+      dataset_id: analysisDatasetId(),
       tab: tab
     }).then(function (data) {
       toast("Export: " + data.path);

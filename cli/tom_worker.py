@@ -34,11 +34,14 @@ class _Session:
         name = str(catalog or "").strip()
         if not data_source or not name:
             raise ValueError("Endpoint and catalog are required.")
-        variants = (
-            "Interactive Login=Enabled; Identity Mode=Connection;",
-            "Interactive Login=Always; Identity Mode=Connection;",
-            "",
-        )
+        if data_source.lower().startswith("localhost:"):
+            variants = ("",)
+        else:
+            variants = (
+                "Interactive Login=Enabled; Identity Mode=Connection;",
+                "Interactive Login=Always; Identity Mode=Connection;",
+                "",
+            )
         errors: list[str] = []
         for props in variants:
             server = server_cls()
@@ -106,6 +109,13 @@ class _Session:
 
         return export_model(self.server, self.catalog, folder)
 
+    def tmsl(self) -> str:
+        if self.server is None:
+            raise TomError("The TOM connection is not open yet.")
+        from core.tom_export import serialize_tmsl
+
+        return serialize_tmsl(self.server, self.catalog)
+
 
 def _respond(payload: dict[str, Any]) -> None:
     print(json.dumps(payload, ensure_ascii=True, default=str), flush=True)
@@ -133,6 +143,8 @@ def _handle(session: _Session, request: dict[str, Any], root: tk.Tk) -> None:
             _respond({"ok": True, "partitions": rows})
         elif op == "export":
             _respond({"ok": True, **session.export(str(request.get("target") or ""))})
+        elif op == "tmsl":
+            _respond({"ok": True, "tmsl": session.tmsl()})
         elif op == "snapshot":
             _respond(
                 {

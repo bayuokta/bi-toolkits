@@ -14,8 +14,10 @@ import {
   MENU_ICONS,
   analysisApplyTabTools,
   analysisCoverageSuffix,
+  analysisDatasetId,
   analysisExportState,
   analysisFmtBytes,
+  analysisIsDesktop,
   analysisIsOpen,
   analysisNameCell,
   analysisReportUrl,
@@ -379,7 +381,7 @@ import {
       return;
     }
     if (state.reportLoading[reportId]) return;
-    var datasetId = getSelectValue("modelSelect");
+    var datasetId = analysisDatasetId();
     if (!datasetId || !apiReady()) return;
     state.reportLoading[reportId] = true;
     api().get(
@@ -534,14 +536,19 @@ import {
       graph.hidden = true;
       if (bpSummary) bpSummary.hidden = true;
       empty.hidden = false;
-      var hasModel = Boolean(getSelectValue("modelSelect"));
+      var desktop = analysisIsDesktop();
+      var hasModel = desktop
+        ? Boolean(state.analysisDesktopInstance)
+        : Boolean(getSelectValue("modelSelect"));
       $("#analyzeSummary").textContent = hasModel
         ? "Ready to analyze" : "Not analyzed yet";
       $("#analyzeEmptyTitle").textContent = hasModel
         ? "Ready to analyze" : "No analysis results yet";
       $("#analyzeEmptyText").textContent = hasModel
         ? "Press Analyze now or Analysis to start. Only reads the model."
-        : "Choose a workspace and semantic model, then press Analyze now.";
+        : (desktop
+          ? "Choose an open Power BI Desktop instance, then press Analyze now."
+          : "Choose a workspace and semantic model, then press Analyze now.");
       $("#analyzeFromEmpty").hidden = !hasModel;
       return;
     }

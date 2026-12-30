@@ -19,6 +19,11 @@ def state(request: Request) -> dict[str, Any]:
     return presenter.build_state(settings_of(request))
 
 
+@router.get("/desktop-instances")
+def desktop_instances() -> dict[str, Any]:
+    return presenter.desktop_instances_payload()
+
+
 @router.get("/workspaces/{workspace_id}/datasets")
 def datasets(workspace_id: str, request: Request) -> dict[str, Any]:
     return presenter.datasets_payload(settings_of(request), workspace_id)
@@ -237,6 +242,23 @@ def export_uses(
 def run(request: Request, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     store = settings_of(request)
     data = payload or {}
+    source = str(data.get("source") or "service").strip().lower()
+    if source == "desktop":
+        if data.get("port") in (None, "") or not data.get("catalog"):
+            raise HTTPException(
+                status_code=400,
+                detail="Choose a Power BI Desktop instance first.",
+            )
+        return submit_job(
+            request,
+            "analysis",
+            "Semantic model analysis",
+            lambda log, cancel: presenter.run_job(store, data, log, cancel),
+        )
+    if source != "service":
+        raise HTTPException(
+            status_code=400, detail=f"Unknown analysis source: {source}."
+        )
     if not data.get("workspace_id") or not data.get("dataset_id"):
         raise HTTPException(
             status_code=400, detail="Choose a workspace and semantic model first."

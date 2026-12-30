@@ -786,6 +786,7 @@ class DesktopInstance:
     model_name: str
     modified: str
     file_name: str = ""
+    file_path: str = ""
 
     @property
     def label(self) -> str:
@@ -794,7 +795,7 @@ class DesktopInstance:
         return f"{name} - localhost:{self.port}{stamp}"
 
 
-_WINDOW_TITLE_SCRIPT = (
+_DESKTOP_INFO_SCRIPT = (
     # -State Listen tidak dipakai: listener msmdsrv tidak selalu muncul sebagai "Listen"
     # di Get-NetTCPConnection, jadi cari pemilik port lalu cocokkan nama prosesnya.
     "$owners = Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue "
@@ -803,10 +804,61 @@ _WINDOW_TITLE_SCRIPT = (
     "foreach ($owner in $owners) {{ "
     "$proc = Get-CimInstance Win32_Process -Filter \"ProcessId=$owner\" -ErrorAction SilentlyContinue; "
     "if ($proc -and $proc.Name -eq 'msmdsrv.exe') {{ "
-    "$parent = Get-Process -Id $proc.ParentProcessId -ErrorAction SilentlyContinue; "
-    "if ($parent) {{ $parent.MainWindowTitle; break }} }} }}"
+    "$parentId = $proc.ParentProcessId; "
+    "$parent = Get-CimInstance Win32_Process -Filter \"ProcessId=$parentId\" -ErrorAction SilentlyContinue; "
+    "$win = Get-Process -Id $parentId -ErrorAction SilentlyContinue; "
+    "if ($parent -or $win) {{ "
+    "$title = ''; if ($win) {{ $title = $win.MainWindowTitle }}; "
+    "$cmd = ''; if ($parent) {{ $cmd = $parent.CommandLine }}; "
+    "Write-Output ('TITLE=' + $title); Write-Output ('CMD=' + $cmd); break }} }} }}"
 )
 _DESKTOP_SUFFIX = " - Power BI Desktop"
+
+
+def _pbix_path_from_command_line(command_line: str) -> str:
+    """Ambil argumen .pbix dari command line PBIDesktop (quoted atau polos)."""
+    text = str(command_line or "")
+    quoted = re.findall(r'"([^"]+\.pbix)"', text, flags=re.IGNORECASE)
+    if quoted:
+        return quoted[-1].strip()
+    plain = re.findall(r"(?:^|\s)([^\s]+\.pbix)(?=\s|$)", text, flags=re.IGNORECASE)
+    if plain:
+        return plain[-1].strip('"')
+    return ""
+
+
+def _parse_desktop_info(output: str) -> tuple[str, str]:
+    title = ""
+    command_line = ""
+    for line in str(output or "").splitlines():
+        if line.startswith("TITLE="):
+            title = line[len("TITLE="):].strip()
+        elif line.startswith("CMD="):
+            command_line = line[len("CMD="):].strip()
+    if not title and not command_line:
+        raw = str(output or "").strip()
+        if raw and not raw.startswith(("TITLE=", "CMD=")):
+            title = raw.splitlines()[0]
+    if title.endswith(_DESKTOP_SUFFIX):
+        title = title[: -len(_DESKTOP_SUFFIX)]
+    return title.strip().lstrip("*").strip(), command_line
+
+
+def _desktop_process_info(port: int) -> tuple[str, str]:
+    """Judul jendela + path .pbix dari proses PBIDesktop pada port Desktop."""
+    if sys.platform != "win32":
+        return "", ""
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _DESKTOP_INFO_SCRIPT.format(port=port)],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "", ""
+    title, command_line = _parse_desktop_info(completed.stdout)
+    return title, _pbix_path_from_command_line(command_line)
 
 
 def desktop_file_name(port: int) -> str:
@@ -815,21 +867,12 @@ def desktop_file_name(port: int) -> str:
     Diambil dari judul jendela PBIDesktop: port -> proses msmdsrv -> proses induk.
     Mengembalikan "" bila tidak bisa dibaca (misalnya bukan Windows).
     """
-    if sys.platform != "win32":
-        return ""
-    try:
-        completed = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _WINDOW_TITLE_SCRIPT.format(port=port)],
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    title = completed.stdout.strip()
-    if title.endswith(_DESKTOP_SUFFIX):
-        title = title[: -len(_DESKTOP_SUFFIX)]
-    return title.strip().lstrip("*").strip()
+    return _desktop_process_info(port)[0]
+
+
+def desktop_file_path(port: int) -> str:
+    """Path .pbix yang sedang dibuka di Desktop (dari command line PBIDesktop)."""
+    return _desktop_process_info(port)[1]
 
 
 def list_instances(dll_path: str | Path | None = None) -> list[DesktopInstance]:
@@ -847,7 +890,12 @@ def list_instances(dll_path: str | Path | None = None) -> list[DesktopInstance]:
         finally:
             base.close()
 
-        file_name = desktop_file_name(port) if catalogs else ""
+        file_name = ""
+        file_path = ""
+        if catalogs:
+            file_name, file_path = _desktop_process_info(port)
+            if not file_name and file_path:
+                file_name = Path(file_path).name
         for info in catalogs:
             name = info["name"]
             if not name:
@@ -870,6 +918,7 @@ def list_instances(dll_path: str | Path | None = None) -> list[DesktopInstance]:
                     model_name=model_name,
                     modified=str(modified) if modified else "",
                     file_name=file_name,
+                    file_path=file_path,
                 )
             )
     return instances

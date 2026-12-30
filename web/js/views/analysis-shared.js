@@ -302,11 +302,33 @@ import { state } from "../core/state.js";
     "Must keep": 3
   };
 
+  export function analysisIsDesktop() {
+    return state.analysisSource === "desktop";
+  }
+
+  export function analysisDatasetId() {
+    var current = state.analysis && state.analysis.dataset
+      ? state.analysis.dataset.id : "";
+    return String(current || getSelectValue("modelSelect") || "");
+  }
+
   export function analysisPayload() {
+    var includeReports = $("#includeReports").checked;
+    if (state.analysisSource === "desktop") {
+      var item = state.analysisDesktopInstance || {};
+      return {
+        source: "desktop",
+        port: item.port != null ? item.port : null,
+        catalog: item.catalog || "",
+        report_path: state.analysisReportPath || "",
+        include_reports: includeReports
+      };
+    }
     return {
+      source: "service",
       workspace_id: getSelectValue("wsSelect"),
       dataset_id: getSelectValue("modelSelect"),
-      include_reports: $("#includeReports").checked,
+      include_reports: includeReports,
       include_other_workspaces: $("#includeOther").checked
     };
   }
@@ -381,8 +403,27 @@ import { state } from "../core/state.js";
     // Opsi workspace tetap bisa diubah walau pemakaian report dimatikan; server
     // mengabaikannya saat include_reports=False. Hint menjelaskan hal itu.
     $("#includeOther").disabled = false;
+    var hasReports = $("#includeReports").checked;
+    var desktop = state.analysisSource === "desktop";
     var hint = $("#analysisReportHint");
-    if (hint) hint.hidden = $("#includeReports").checked;
+    if (hint) hint.hidden = hasReports;
+    var pathInput = $("#analysisReportPath");
+    var pickButton = $("#analysisPickReport");
+    var ready = desktop && hasReports && Boolean(state.analysisDesktopInstance);
+    if (pathInput) pathInput.disabled = !ready;
+    if (pickButton) pickButton.disabled = !ready;
+    var desktopHint = $("#analysisDesktopHint");
+    if (desktopHint) {
+      if (!hasReports) {
+        desktopHint.textContent = "Report usage is off: only the model is analyzed.";
+      } else if (!state.analysisDesktopInstance) {
+        desktopHint.textContent = "Choose a Power BI Desktop instance first.";
+      } else if (!state.analysisReportPath) {
+        desktopHint.textContent = "The open .pbix path could not be detected. Choose the .pbix that is open in Power BI Desktop.";
+      } else {
+        desktopHint.textContent = "Report usage is read from the saved .pbix. Save in Power BI Desktop first to include unsaved changes.";
+      }
+    }
   }
 
   export function analysisSavePrefs() {

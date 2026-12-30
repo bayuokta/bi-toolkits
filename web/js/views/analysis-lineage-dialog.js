@@ -3,7 +3,6 @@
  * ekspor SVG/PNG. Tata letak tetap dari server; JS hanya menggeser
  * koordinat saat drag. */
 
-import { getSelectValue } from "../core/combo.js";
 import { $, $$, escapeHtml } from "../core/dom.js";
 import { icon } from "../core/icons.js";
 import { state } from "../core/state.js";
@@ -16,6 +15,7 @@ import {
   LINEAGE_KIND_ICONS,
   LINEAGE_KIND_LABELS,
   LINEAGE_ORIGIN_LABELS,
+  analysisDatasetId,
   analysisFindItem,
   tStatus,
 } from "./analysis-shared.js";
@@ -232,7 +232,7 @@ import {
     );
   }
   export function analysisLineageFetchGraph(target) {
-    var datasetId = getSelectValue("modelSelect");
+    var datasetId = analysisDatasetId();
     if (!datasetId || !apiReady()) {
       return Promise.reject(new Error("Run the analysis first"));
     }
@@ -396,7 +396,7 @@ import {
   }
   export function analysisLoadLineage() {
     var target = state.analysisLineageTarget;
-    var datasetId = getSelectValue("modelSelect");
+    var datasetId = analysisDatasetId();
     if (!target || !datasetId || !apiReady()) return;
     $("#analysisLineageNodes").innerHTML = "";
     $("#analysisLineageEdges").innerHTML = "";

@@ -13,17 +13,21 @@ from datetime import datetime, timedelta, timezone
 
 from .analysis_common import Log, Progress
 
+import tempfile
 import time
 import threading
+from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from .fabric_api import (
+    DefinitionPart,
     PBIR,
     PBIR_LEGACY,
     FabricReportClient,
     ReportDefinition,
     ServiceReportRef,
 )
+from .pbix import extract_pbix_definition
 from .usage_store import mark_reports_inactive, report_cache, save_report
 from .api import ApiError
 from .auth import EntraTokens, fabric_provider
@@ -627,6 +631,32 @@ def _recently_scanned(
 
 
 DEFINITION_POLL_WAIT = 1.0
+
+
+def definition_from_folder(folder: Path) -> ReportDefinition:
+    """Bangun ReportDefinition dari folder PBIR hasil ekstraksi."""
+    parts: list[DefinitionPart] = []
+    for path in sorted(folder.rglob("*")):
+        if not path.is_file():
+            continue
+        parts.append(
+            DefinitionPart(
+                "definition/" + path.relative_to(folder).as_posix(),
+                path.read_bytes(),
+            )
+        )
+    paths = {part.path for part in parts}
+    report_format = PBIR if any(
+        path.startswith("definition/pages/") for path in paths
+    ) else PBIR_LEGACY
+    return ReportDefinition(report_format=report_format, parts=tuple(parts))
+
+
+def load_local_pbix_definition(pbix_path: Path) -> ReportDefinition:
+    """Ekstrak definisi report dari .pbix lokal (PBIR atau PBIR-Legacy)."""
+    with tempfile.TemporaryDirectory(prefix="bi-tools-local-report-") as temporary:
+        folder = extract_pbix_definition(pbix_path, Path(temporary) / "report")
+        return definition_from_folder(folder)
 
 
 class DefinitionLoader:

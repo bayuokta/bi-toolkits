@@ -916,6 +916,60 @@ class WebSmokeTests(unittest.TestCase):
         text = page.inner_text("#analyzeEmptyText").lower()
         self.assertTrue(text)
 
+    def test_analysis_desktop_tab_lazy_loads_instance_and_report_path(self) -> None:
+        page = self.open_page()
+        calls = {"count": 0}
+
+        def desktop_instances(route) -> None:
+            calls["count"] += 1
+            route.fulfill(
+                json={
+                    "instances": [
+                        {
+                            "port": 51234,
+                            "catalog": "catalog-guid",
+                            "file_name": "Sales",
+                            "file_path": r"C:\Reports\Sales.pbix",
+                            "model_name": "Model",
+                            "modified": "",
+                            "label": "Sales - localhost:51234",
+                        }
+                    ],
+                    "hint": "One instance was found and selected automatically.",
+                },
+                status=200,
+            )
+
+        page.route(
+            re.compile(r".*/api/analysis/desktop-instances.*"),
+            desktop_instances,
+        )
+        self.show_view(page, "analisa")
+        page.click("#analysisSrcDesktop")
+        self.assertTrue(page.is_visible("#analysisPaneDesktop"))
+        self.assertFalse(page.is_visible("#analysisPaneService"))
+        self.assertEqual(calls["count"], 0)
+        page.locator("#analysisPaneDesktop .combo-button").first.click()
+        page.wait_for_function(
+            "() => document.querySelectorAll('#analysisDesktopInstance option').length === 2"
+        )
+        page.wait_for_function(
+            "() => document.getElementById('analysisReportPath').value === 'C:\\\\Reports\\\\Sales.pbix'"
+        )
+        self.assertEqual(calls["count"], 1)
+        self.assertEqual(
+            page.evaluate(
+                "() => document.getElementById('analysisDesktopInstance').value"
+            ),
+            "51234|catalog-guid",
+        )
+        self.assertIn("saved .pbix", page.inner_text("#analysisDesktopHint"))
+        with page.expect_response(
+            lambda response: "desktop-instances" in response.url
+        ):
+            page.click("#comboRefreshBtn")
+        self.assertEqual(calls["count"], 2)
+
     def test_analysis_dax_tab_renders_template_columns(self) -> None:
         """Tab DAX expressions memakai 10 kolom UI (Expression dihapus)."""
 

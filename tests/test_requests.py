@@ -18,6 +18,7 @@ from core.requests import (
     CaptureRequest,
     CompareRequest,
     CompareSide,
+    DesktopAnalysisRequest,
     LocalMetadataRequest,
     ServiceMetadataRequest,
     TsdRequest,
@@ -70,6 +71,68 @@ class LocalRequestTests(unittest.TestCase):
         self.assertLessEqual(
             set(request.to_job_kwargs()), set(inspect.signature(run_metadata_job).parameters)
         )
+
+
+class DesktopAnalysisRequestTests(unittest.TestCase):
+    def test_report_request_kwargs_and_stable_dataset_id(self) -> None:
+        import core.usage_service as service
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "Sales.pbix"
+            path.write_bytes(b"not-read-here")
+            request = DesktopAnalysisRequest(
+                port=51234,
+                catalog="catalog-guid",
+                report_path=path,
+                expected_file_name="Sales",
+            )
+            kwargs = request.to_run_kwargs()
+            again = DesktopAnalysisRequest(
+                port=51234, catalog="catalog-guid", report_path=path
+            )
+
+        self.assertTrue(request.dataset_id.startswith("local-"))
+        self.assertEqual(request.dataset_id, again.dataset_id)
+        self.assertEqual(kwargs["port"], 51234)
+        self.assertEqual(kwargs["catalog"], "catalog-guid")
+        self.assertEqual(kwargs["dataset_name"], "catalog-guid")
+        self.assertEqual(kwargs["report_path"], path)
+        self.assertEqual(kwargs["expected_file_name"], "Sales")
+        params = set(inspect.signature(service.analyze_desktop).parameters)
+        self.assertTrue(set(kwargs).issubset(params))
+
+    def test_model_only_does_not_require_report(self) -> None:
+        request = DesktopAnalysisRequest(
+            port=51234,
+            catalog="catalog-guid",
+            dataset_name="Sales",
+            include_reports=False,
+        )
+        kwargs = request.to_run_kwargs()
+        self.assertIsNone(kwargs["report_path"])
+        self.assertFalse(kwargs["include_reports"])
+
+    def test_report_required_when_report_usage_enabled(self) -> None:
+        with self.assertRaises(ExtractionError):
+            DesktopAnalysisRequest(port=51234, catalog="catalog-guid")
+        with self.assertRaises(ExtractionError):
+            DesktopAnalysisRequest(
+                port=51234,
+                catalog="catalog-guid",
+                report_path=Path("report.txt"),
+            )
+        with self.assertRaises(ExtractionError):
+            DesktopAnalysisRequest(
+                port=0,
+                catalog="catalog-guid",
+                include_reports=False,
+            )
+        with self.assertRaises(ExtractionError):
+            DesktopAnalysisRequest(
+                port=51234,
+                catalog=" ",
+                include_reports=False,
+            )
 
 
 class ServiceRequestTests(unittest.TestCase):
