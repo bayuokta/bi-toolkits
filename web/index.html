@@ -579,16 +579,13 @@
             <div class="panel-head">
               <span class="panel-title">Source &amp; options</span>
               <div class="spacer"></div>
+              <div class="segmented" role="group" aria-label="Analysis source">
+                <button type="button" id="analysisSrcService" aria-pressed="true">Service</button>
+                <button type="button" id="analysisSrcDesktop" aria-pressed="false">Desktop</button>
+              </div>
               <span class="chip chip-ok" id="spStatus"><span class="dot"></span><span>Signed in</span></span>
             </div>
             <div class="panel-body">
-              <div class="row-inline" style="margin-bottom:12px">
-                <div class="segmented" role="group" aria-label="Analysis source">
-                  <button type="button" id="analysisSrcService" aria-pressed="true">Service</button>
-                  <button type="button" id="analysisSrcDesktop" aria-pressed="false">Desktop</button>
-                </div>
-                <span class="helper" id="analysisSourceHint">Reads a published semantic model from Power BI Service.</span>
-              </div>
               <div id="analysisPaneService">
                 <div class="form-grid form-grid--source">
                   <div class="field">
@@ -612,12 +609,9 @@
                     </div>
                   </div>
                 </div>
-                <div class="check-row" style="margin-top:12px">
-                  <label class="check"><input type="checkbox" id="includeOther" checked=""> <span>Include reports from other workspaces</span></label>
-                </div>
               </div>
               <div id="analysisPaneDesktop" hidden="">
-                <div class="form-grid form-grid--source">
+                <div class="form-grid form-grid--source is-single" id="analysisDesktopGrid">
                   <div class="field">
                     <label for="analysisDesktopInstance">Power BI Desktop instance</label>
                     <div class="select">
@@ -627,18 +621,19 @@
                     </div>
                     <p class="helper" id="analysisInstanceHint">Open a .pbix file in Power BI Desktop; the list refreshes when you open this list.</p>
                   </div>
-                  <div class="field">
+                  <div class="field" id="analysisReportField" hidden="">
                     <label for="analysisReportPath">Report (.pbix)</label>
                     <div class="row-inline">
-                      <input class="input mono" id="analysisReportPath" type="text" readonly="" placeholder="Detected from the open Desktop window">
+                      <input class="input mono" id="analysisReportPath" type="text" readonly="" placeholder="Choose the .pbix that is open in Desktop">
                       <button class="btn btn-sm" id="analysisPickReport" type="button">Choose...</button>
                     </div>
-                    <p class="helper" id="analysisDesktopHint">Detected from the open Desktop window. Report usage is read from the saved .pbix.</p>
+                    <p class="helper" id="analysisDesktopHint">Choose the .pbix that is open in Power BI Desktop. Report usage is read from the saved .pbix.</p>
                   </div>
                 </div>
               </div>
-              <div class="check-row" style="margin-top:12px">
+              <div class="check-row">
                 <label class="check"><input type="checkbox" id="includeReports" checked=""> <span>Include report usage (pages, visuals, filters)</span></label>
+                <label class="check" id="includeOtherOption"><input type="checkbox" id="includeOther" checked=""> <span>Include reports from other workspaces</span></label>
               </div>
               <p class="helper" id="analysisReportHint" hidden="">Only applies when report usage is included.</p>
             </div>

@@ -280,12 +280,6 @@ import {
     var desktopPane = $("#analysisPaneDesktop");
     if (servicePane) servicePane.hidden = desktop;
     if (desktopPane) desktopPane.hidden = !desktop;
-    var hint = $("#analysisSourceHint");
-    if (hint) {
-      hint.textContent = desktop
-        ? "Reads the open Power BI Desktop model and its saved .pbix report."
-        : "Reads a published semantic model from Power BI Service.";
-    }
     analysisSyncReportOptions();
   }
 
@@ -321,10 +315,6 @@ import {
           "analysisDesktopInstance",
           String(items[0].port) + "|" + items[0].catalog
         );
-      }
-      var hint = $("#analysisInstanceHint");
-      if (hint) {
-        hint.textContent = data.hint || "Choose an open Power BI Desktop instance.";
       }
       analysisDesktopInstanceChanged();
       if (!items.length) {

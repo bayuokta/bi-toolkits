@@ -945,9 +945,11 @@ class WebSmokeTests(unittest.TestCase):
             desktop_instances,
         )
         self.show_view(page, "analisa")
+        self.assertEqual(calls["count"], 0)
         page.click("#analysisSrcDesktop")
         self.assertTrue(page.is_visible("#analysisPaneDesktop"))
         self.assertFalse(page.is_visible("#analysisPaneService"))
+        self.assertTrue(page.is_hidden("#analysisReportField"))
         self.assertEqual(calls["count"], 0)
         page.locator("#analysisPaneDesktop .combo-button").first.click()
         page.wait_for_function(
@@ -963,12 +965,99 @@ class WebSmokeTests(unittest.TestCase):
             ),
             "51234|catalog-guid",
         )
-        self.assertIn("saved .pbix", page.inner_text("#analysisDesktopHint"))
+        self.assertTrue(page.is_hidden("#analysisReportField"))
+        self.assertTrue(
+            page.evaluate(
+                "() => document.getElementById('analysisDesktopGrid').classList.contains('is-single')"
+            )
+        )
+        self.assertIn(
+            "Report: Sales detected from the open Desktop window.",
+            page.inner_text("#analysisInstanceHint"),
+        )
+        self.assertEqual(
+            page.get_attribute("#analysisInstanceHint", "title"),
+            r"C:\Reports\Sales.pbix",
+        )
         with page.expect_response(
             lambda response: "desktop-instances" in response.url
         ):
             page.click("#comboRefreshBtn")
         self.assertEqual(calls["count"], 2)
+
+    def test_analysis_source_layout_header_and_inline_checkboxes(self) -> None:
+        page = self.open_page()
+        self.show_view(page, "analisa")
+        self.assertTrue(
+            page.evaluate(
+                "() => Boolean(document.querySelector('#analysisSrcService').closest('.panel-head'))"
+            )
+        )
+        self.assertEqual(
+            page.locator('.panel-body .segmented[aria-label="Analysis source"]').count(),
+            0,
+        )
+        first = page.locator("label.check:has(#includeReports)").bounding_box()
+        second = page.locator("label.check:has(#includeOther)").bounding_box()
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(second)
+        self.assertAlmostEqual(first["y"], second["y"], delta=2)
+        self.assertGreater(second["x"], first["x"])
+        self.assertTrue(page.is_visible("#includeOtherOption"))
+        page.click("#analysisSrcDesktop")
+        self.assertTrue(page.is_hidden("#includeOtherOption"))
+        self.assertTrue(page.is_visible("label.check:has(#includeReports)"))
+        self.assertTrue(page.is_hidden("#analysisReportField"))
+        page.click("#analysisSrcService")
+        self.assertTrue(page.is_visible("#includeOtherOption"))
+
+    def test_analysis_desktop_shows_report_fallback_when_path_missing(self) -> None:
+        page = self.open_page()
+        page.route(
+            re.compile(r".*/api/analysis/desktop-instances.*"),
+            lambda route: route.fulfill(
+                json={
+                    "instances": [
+                        {
+                            "port": 51234,
+                            "catalog": "catalog-guid",
+                            "file_name": "Sales",
+                            "file_path": "",
+                            "model_name": "Model",
+                            "modified": "",
+                            "label": "Sales - localhost:51234",
+                        }
+                    ],
+                    "hint": "One instance was found and selected automatically.",
+                },
+                status=200,
+            ),
+        )
+        self.show_view(page, "analisa")
+        page.click("#analysisSrcDesktop")
+        page.locator("#analysisPaneDesktop .combo-button").first.click()
+        page.wait_for_function(
+            "() => document.querySelectorAll('#analysisDesktopInstance option').length === 2"
+        )
+        page.wait_for_function(
+            "() => !document.getElementById('analysisReportField').hidden"
+        )
+        self.assertTrue(page.is_visible("#analysisReportField"))
+        self.assertTrue(page.is_visible("#analysisPickReport"))
+        self.assertTrue(
+            page.evaluate(
+                "() => document.getElementById('analysisReportPath').value === ''"
+            )
+        )
+        self.assertIn(
+            "could not be detected",
+            page.inner_text("#analysisInstanceHint"),
+        )
+        self.assertTrue(
+            page.evaluate(
+                "() => !document.getElementById('analysisDesktopGrid').classList.contains('is-single')"
+            )
+        )
 
     def test_analysis_dax_tab_renders_template_columns(self) -> None:
         """Tab DAX expressions memakai 10 kolom UI (Expression dihapus)."""

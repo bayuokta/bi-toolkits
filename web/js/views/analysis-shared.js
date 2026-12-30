@@ -405,23 +405,50 @@ import { state } from "../core/state.js";
     $("#includeOther").disabled = false;
     var hasReports = $("#includeReports").checked;
     var desktop = state.analysisSource === "desktop";
+    var otherOption = $("#includeOtherOption");
+    if (otherOption) otherOption.hidden = desktop;
     var hint = $("#analysisReportHint");
     if (hint) hint.hidden = hasReports;
+    var instance = state.analysisDesktopInstance;
+    var autoPath = Boolean(instance && instance.file_path);
+    var showReportField = desktop && hasReports && Boolean(instance) && !autoPath;
+    var reportField = $("#analysisReportField");
+    if (reportField) reportField.hidden = !showReportField;
+    var grid = $("#analysisDesktopGrid");
+    if (grid) grid.classList.toggle("is-single", !showReportField);
     var pathInput = $("#analysisReportPath");
     var pickButton = $("#analysisPickReport");
-    var ready = desktop && hasReports && Boolean(state.analysisDesktopInstance);
-    if (pathInput) pathInput.disabled = !ready;
-    if (pickButton) pickButton.disabled = !ready;
+    if (pathInput) pathInput.disabled = !showReportField;
+    if (pickButton) pickButton.disabled = !showReportField;
     var desktopHint = $("#analysisDesktopHint");
     if (desktopHint) {
       if (!hasReports) {
         desktopHint.textContent = "Report usage is off: only the model is analyzed.";
-      } else if (!state.analysisDesktopInstance) {
-        desktopHint.textContent = "Choose a Power BI Desktop instance first.";
       } else if (!state.analysisReportPath) {
-        desktopHint.textContent = "The open .pbix path could not be detected. Choose the .pbix that is open in Power BI Desktop.";
+        desktopHint.textContent = "Choose the .pbix that is open in Power BI Desktop. Report usage is read from the saved .pbix.";
       } else {
         desktopHint.textContent = "Report usage is read from the saved .pbix. Save in Power BI Desktop first to include unsaved changes.";
+      }
+    }
+    if (desktop) {
+      var instanceHint = $("#analysisInstanceHint");
+      if (instanceHint) {
+        if (!hasReports) {
+          instanceHint.textContent = "Report usage is off: only the model is analyzed.";
+          instanceHint.removeAttribute("title");
+        } else if (!instance) {
+          instanceHint.textContent = "Open a .pbix file in Power BI Desktop; the list refreshes when you open this list.";
+          instanceHint.removeAttribute("title");
+        } else if (autoPath) {
+          var path = String(instance.file_path || state.analysisReportPath || "");
+          var name = String(instance.file_name || path.split(/[\\/]/).pop() || path);
+          instanceHint.textContent = "Report: " + name + " detected from the open Desktop window.";
+          if (path) instanceHint.title = path;
+          else instanceHint.removeAttribute("title");
+        } else {
+          instanceHint.textContent = "The open .pbix path could not be detected. Choose the .pbix that is open in Power BI Desktop.";
+          instanceHint.removeAttribute("title");
+        }
       }
     }
   }
