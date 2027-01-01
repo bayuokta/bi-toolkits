@@ -127,7 +127,7 @@ Verdicts:
 
 Coverage is always shown. If report discovery fails or some reports cannot be scanned, fields without references become **Needs review**—never “safe to delete”.
 
-Reports from **My Workspace** and Power BI App backing reports are excluded from usage analysis. App backing reports are recognized from Fabric App flags/prefix or by matching duplicate downstream names against the workspace member report list (same detection as the Lineage page); they appear in **Report results** with type **Apps** and are counted as `App skipped` in coverage, not as failed reports. Sources such as subscriptions, alerts, Excel/ad-hoc usage, Q&A, and end-user personalization are not detected.
+Power BI App backing reports are excluded from usage analysis. App backing reports are recognized from Fabric App flags/prefix or by matching duplicate downstream names against the workspace member report list (same detection as the Lineage page); they appear in **Report results** with type **Apps** and are counted as `App skipped` in coverage, not as failed reports. Reports in other workspaces and My Workspace are not filtered separately; access failures are reported as `inaccessible` and lower coverage. Sources such as subscriptions, alerts, Excel/ad-hoc usage, Q&A, and end-user personalization are not detected.
 
 ### Tabs
 

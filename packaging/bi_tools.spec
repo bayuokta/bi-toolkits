@@ -34,10 +34,15 @@ from core.version import APP_NAME, __version__, version_tuple  # noqa: E402
 
 ICON_PATH = ROOT / "packaging" / "bi-tools.ico"
 ASSET_DIRS = ("templates", "libs", "web", "rules")
+NOTICE_FILES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")
 
 for asset in ASSET_DIRS:
     if not (ROOT / asset).is_dir():
         raise SystemExit(f"Aset wajib tidak ditemukan: {ROOT / asset}")
+
+for notice in NOTICE_FILES:
+    if not (ROOT / notice).is_file():
+        raise SystemExit(f"Berkas lisensi wajib tidak ditemukan: {ROOT / notice}")
 
 
 def _version_file() -> str:
@@ -206,3 +211,7 @@ collected = COLLECT(
 target_root = Path(DISTPATH) / APP_NAME  # noqa: F821 - disediakan PyInstaller
 for asset in ASSET_DIRS:
     shutil.copytree(ROOT / asset, target_root / asset, dirs_exist_ok=True)
+
+# Lisensi Apache-2.0 dan notice pihak ketiga wajib ikut paket distribusi.
+for notice in NOTICE_FILES:
+    shutil.copy2(ROOT / notice, target_root / notice)

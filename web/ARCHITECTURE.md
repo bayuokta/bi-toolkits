@@ -51,7 +51,7 @@ pekerjaan pada UI web tidak perlu membaca seluruh file JS.
 | `web\js\views\backup.js` | Halaman **Backup and Restore**: tab Backup (multi-select model/report) dan Restore (pilih ZIP, validasi, create/overwrite). |
 | `web\ARCHITECTURE.md` | Dokumen ini. |
 
-Server melayani seluruh folder `web\` lewat `StaticFiles`; PyInstaller menyalin
+Server melayani seluruh folder `web\` lewat `NoCacheStatic` (pembungkus `StaticFiles` dengan `cache-control: no-store`); PyInstaller menyalin
 folder `web\` apa adanya (`ASSET_DIRS`). Menambah subfolder **tidak** memerlukan
 perubahan `server\app.py` atau `packaging\bi_tools.spec`.
 
@@ -97,8 +97,7 @@ Cari dengan `grep "function <nama>("`.
 `applyTheme`,
 `applyMotion`, `applySidebar`, `showSettingsTab`, `savePreference`,
 `loadSystem`, `loadSettings`, `renderSettings`, `loadUpdateCheck`,
-`renderUpdateState`, `loadCatalogStatus`,
-`renderCatalogStatus`, `loadOutputs`, `renderOutputs`, `openOutput`,
+`renderUpdateState`, `loadOutputs`, `renderOutputs`, `openOutput`,
 `revealOutputFolder`.
 
 ### Job, log, toast, berkas
@@ -108,8 +107,8 @@ Cari dengan `grep "function <nama>("`.
 `pendingFeature`, `parentDir`, `browseRow`, `renderBrowse`, `browseFolder`,
 `choosePicked`, `showFileDialog`, `openFolderPicker`, `openFilePicker`.
 
-Catatan: `finishJob` memanggil `inspectTsd`, `loadCatalogStatus`, dan
-`loadSettings`; helper lintas modul diimpor langsung dari `js/core/api.js`,
+Catatan: `finishJob` memanggil hook `inspectTsd` dan `loadSettings` (lewat
+`configureJobs`); helper lintas modul diimpor langsung dari `js/core/api.js`,
 `ui.js`, `jobs.js`, `nav.js`, dan `files.js`.
 
 ## Peta `js\views\metadata-tsd.js`
@@ -159,10 +158,11 @@ Helper node bersama: `clipLabel`, `lineageTypeName`, `nodeHue`,
 
 ## Peta `app.js` — pengaturan
 
-`renderSettings`, `showSettingsTab`, `savePreference`, `testToken`,
-sign-in/sign-out (`/api/settings/sign-in`, `/api/settings/sign-out`),
-(snapshot/catalog database sudah dihapus; Pengaturan hanya akun 365, RLS, cakupan, dan tampilan.)
-Job admin `syncCatalog`/`runScan` tetap ada untuk mode service/uji.
+`renderSettings`, `showSettingsTab`, `savePreference`,
+sign-in/sign-out (`/api/settings/sign-in`, `/api/settings/sign-out`).
+Pengaturan hanya berisi tab **Credentials** (akun 365, RLS default) dan
+**Appearance** (tema, server lokal, console, update check); tidak ada tab
+Catalog/snapshot/path dan tidak ada job admin.
 
 ## Peta `js\views\backup.js`
 
@@ -181,7 +181,8 @@ internal `backupRenderScope`, `backupRenderFiles`, `backupRenderResult`,
 Restore: `runRestore`, `restoreLoadTargets`, `restoreRenderFiles`,
 `restoreRenderTargets`, `restoreRenderResult`.
 
-- File berasal dari daftar ZIP manifest; workspace tujuan dari katalog.
+- File berasal dari daftar ZIP manifest; workspace tujuan dari daftar live
+  member REST (`core\workspace_directory.py`), bukan database.
 - Saat **Overwrite** dicentang, combo item tujuan muncul (model atau report
   sesuai jenis ZIP). Konfirmasi `window.confirm` wajib sebelum menulis.
 - Job memakai `app.startJob` ke `/api/backup/restore/run`.

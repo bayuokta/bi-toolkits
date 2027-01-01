@@ -135,6 +135,13 @@ class PackagingAssetsTests(unittest.TestCase):
             self.assertIn(asset, text)
         self.assertIn("COLLECT(", text)
 
+    def test_package_includes_license_and_notices(self) -> None:
+        spec = (PACKAGING / "bi_tools.spec").read_text(encoding="utf-8")
+        for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"):
+            self.assertIn(name, spec)
+        iss = (PACKAGING / "bi-tools.iss").read_text(encoding="utf-8")
+        self.assertIn(r"LicenseFile=..\LICENSE", iss)
+
     def test_adomd_dll_follows_app_dir(self) -> None:
         # Saat frozen modul berada di _internal\; DLL harus dicari di folder exe.
         import inspect
