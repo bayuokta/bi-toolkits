@@ -8,7 +8,7 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 `bi-tools-main-62commits.bundle`.
 
 
-## Belum dirilis
+## 2027-01-01 - Rilis 0.17.0
 
 ### Fitur
 
@@ -27,7 +27,7 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 - `docs/SECURITY_AND_COMPLIANCE.md` ditulis ulang untuk arsitektur live REST tanpa SQLite persisten: matriks akses per fitur, data yang dibaca/ditulis/disimpan, lisensi Apache-2.0, dan risk register terkini.
 - `AGENTS.md` dibersihkan dari aturan era program sync/Admin API/database persisten dan ditambah aturan lisensi; `web/ARCHITECTURE.md` dan `docs/ARCHITECTURE.md` diperbaiki (simbol/klaim usang dihapus).
 - `docs/USER_GUIDE.md` dan `README.md` diselaraskan dengan perilaku Analisa terbaru (deteksi backing App, tidak ada filter My Workspace terpisah).
-- `SECURITY.md` dan `docs/ARCHITECTURE_CHANGES.md` diperbarui mengikuti versi 0.16.x, cakupan fitur sekarang, dan status migrasi.
+- `SECURITY.md` dan `docs/ARCHITECTURE_CHANGES.md` diperbarui mengikuti versi 0.17.x, cakupan fitur sekarang, dan status migrasi.
 
 ### Lisensi
 
@@ -74,8 +74,7 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
   ditambahkan upstream semantic model/dataflow dari member REST `datasources`;
   detail node menampilkan source type/server/database/path/URL/gateway.
 
-- Nilai resmi `0.16.0` dipertahankan sampai rilis berikutnya; rincian keputusan
-  dan backlog ada di `docs\ARCHITECTURE_CHANGES.md`.
+- Rincian keputusan dan backlog arsitektur ada di `docs\ARCHITECTURE_CHANGES.md`.
 
 ## 2026-12-23 - Rilis 0.16.0
 
