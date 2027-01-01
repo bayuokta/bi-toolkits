@@ -2,6 +2,7 @@
 
 import {
   getSelectValue,
+  registerComboLoader,
   setSelectOptions,
   setSelectValue
 } from "../core/combo.js";
@@ -14,6 +15,7 @@ import { startJob, reportError } from "../core/jobs.js";
 import { openFolderPicker, parentDir } from "../core/files.js";
 
 var multi = { kind: "model", trigger: null, bound: false };
+var backupItemsLoading = false;
 
 function backupState() {
   if (!state.backup) {
@@ -127,17 +129,28 @@ function renderMulti(query) {
   var box = $("#bakMultiList");
   var selected = multiSelected();
   var text = String(query || "").trim().toLowerCase();
-  var items = multiItems().filter(function (item) {
-    return !text || String(item.name || "").toLowerCase().indexOf(text) >= 0;
-  });
-  box.innerHTML = items.map(function (item) {
-    var key = backupKey(item);
-    return '<label class="combo-option">' +
-      '<input type="checkbox" data-multi-id="' + escapeHtml(key) + '"' +
-      (selected[key] ? " checked" : "") + ">" +
-      '<span class="combo-label">' + escapeHtml(item.name) + "</span></label>";
-  }).join("");
-  $("#bakMultiEmpty").hidden = items.length > 0;
+  if (!getSelectValue("bakWorkspace")) {
+    box.innerHTML = "";
+    $("#bakMultiEmpty").textContent = "Choose a workspace first.";
+    $("#bakMultiEmpty").hidden = false;
+  } else if (backupItemsLoading) {
+    box.innerHTML = "";
+    $("#bakMultiEmpty").textContent = "Loading items...";
+    $("#bakMultiEmpty").hidden = false;
+  } else {
+    var items = multiItems().filter(function (item) {
+      return !text || String(item.name || "").toLowerCase().indexOf(text) >= 0;
+    });
+    box.innerHTML = items.map(function (item) {
+      var key = backupKey(item);
+      return '<label class="combo-option">' +
+        '<input type="checkbox" data-multi-id="' + escapeHtml(key) + '"' +
+        (selected[key] ? " checked" : "") + ">" +
+        '<span class="combo-label">' + escapeHtml(item.name) + "</span></label>";
+    }).join("");
+    $("#bakMultiEmpty").textContent = "No items";
+    $("#bakMultiEmpty").hidden = items.length > 0;
+  }
   box.scrollTop = 0;
   var count = multiItems().filter(function (item) {
     return selected[backupKey(item)];
@@ -154,9 +167,23 @@ function openMulti(kind) {
   popup.hidden = false;
   trigger.setAttribute("aria-expanded", "true");
   $("#bakMultiSearch").value = "";
+  var data = backupState();
+  var workspaceId = getSelectValue("bakWorkspace");
+  var needsLoad = workspaceId && !backupItemsLoading &&
+    !data.models.length && !data.reports.length &&
+    getSelectValue("bakWorkspace") !== (data.itemsWorkspaceId || "");
   renderMulti("");
   positionMulti();
   $("#bakMultiSearch").focus();
+  if (needsLoad) {
+    backupItemsLoading = true;
+    renderMulti("");
+    backupLoadItems().then(function () {
+      backupItemsLoading = false;
+      data.itemsWorkspaceId = getSelectValue("bakWorkspace");
+      if (!popup.hidden) renderMulti($("#bakMultiSearch").value);
+    });
+  }
 }
 
 function closeMulti(focusTrigger) {
@@ -243,6 +270,20 @@ export function backupRerender() {
   restoreRenderTargets();
 }
 
+function backupRefreshWorkspaces() {
+  if (!apiReady()) return Promise.resolve("The local API is not ready.");
+  return api().get("/api/backup/state").then(function (data) {
+    backupApplyState(data);
+    if (!(data.workspaces || []).length) {
+      return data.hint || "No workspaces available. Sign in from Settings.";
+    }
+    return data;
+  }).catch(function (error) {
+    reportError(error);
+    return error.message || "Workspaces could not be loaded.";
+  });
+}
+
 export function backupLoadState(folder) {
   if (!apiReady()) return Promise.resolve();
   var suffix = folder ? "?folder=" + encodeURIComponent(folder) : "";
@@ -301,6 +342,7 @@ export function backupLoadItems() {
   data.reports = [];
   data.selectedModels = {};
   data.selectedReports = {};
+  data.itemsWorkspaceId = "";
   if (!workspaceId) {
     backupRenderScope();
     return Promise.resolve();
@@ -320,6 +362,7 @@ export function backupLoadItems() {
     $("#bakSourceHint").textContent = fmtInt(data.models.length) + " " +
       "semantic models" + " · " + fmtInt(data.reports.length) + " " + "reports" +
       ". " + "Click a field to search and check one or more items.";
+    data.itemsWorkspaceId = workspaceId;
     backupRenderScope();
   }).catch(reportError);
 }
@@ -669,6 +712,9 @@ function restoreRenderResult(result) {
 
 export function initBackupEvents() {
   bindMulti();
+  registerComboLoader("bakWorkspace", backupRefreshWorkspaces, { staleMs: 60000 });
+  registerComboLoader("rstWorkspace", backupRefreshWorkspaces, { staleMs: 60000 });
+  registerComboLoader("rstFile", backupRefreshWorkspaces, { staleMs: 60000 });
   var tabs = document.querySelectorAll("[data-bak-tab]");
   tabs.forEach(function (tab) {
     tab.addEventListener("click", function () {
@@ -679,12 +725,6 @@ export function initBackupEvents() {
   if (workspace) {
     workspace.addEventListener("change", function () {
       backupLoadItems();
-    });
-  }
-  var reload = $("#bakReload");
-  if (reload) {
-    reload.addEventListener("click", function () {
-      backupLoadState();
     });
   }
   var pick = $("#bakPickFolder");

@@ -1310,6 +1310,8 @@ def build_analysis(
     reports_included: bool = True,
     source_label: str = "",
     source_file: str = "",
+    local_port: int = 0,
+    local_catalog: str = "",
 ) -> AnalysisResult:
     """Gabungkan ukuran kolom, measure, pemakaian report, dan referensi model."""
     rows = list(usage_rows)
@@ -1416,6 +1418,8 @@ def build_analysis(
         reports_included=reports_included,
         source_label=source_label,
         source_file=source_file,
+        local_port=local_port,
+        local_catalog=local_catalog,
     )
 
 

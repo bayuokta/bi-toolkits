@@ -61,6 +61,10 @@ class TomWorkerClient(JsonWorkerClient):
             "catalog": str(response.get("catalog") or self.catalog),
         }
 
+    def tmsl(self) -> str:
+        response = self._request({"op": "tmsl"}, timeout=600)
+        return str(response.get("tmsl") or "")
+
     def snapshot(self, options: dict[str, Any]) -> dict[str, Any]:
         response = self._request(
             {"op": "snapshot", "options": options}, timeout=600

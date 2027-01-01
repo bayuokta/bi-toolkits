@@ -49,9 +49,13 @@ function syncDocumentPanels() {
       state.instanceHint = data.hint || "";
       $("#instanceHint").textContent = (state.instanceHint) || "";
       renderModelAvailability();
+      if (!state.instances.length) {
+        return data.hint || "No Power BI Desktop instance is open.";
+      }
       return data;
     }).catch(function (error) {
       addLog("The Desktop instance could not be read: " + error.message, "warn");
+      return error.message || "The Desktop instance list could not be read.";
     });
   }
 
@@ -60,13 +64,12 @@ function syncDocumentPanels() {
     var supportsModel = !state.pbix || state.pbix.has_local_model;
     var needed = scope !== "report" && supportsModel;
     $("#desktopInstance").disabled = !needed;
-    $("#reloadDesktop").disabled = !needed;
     if (scope === "report") {
       $("#instanceHint").textContent = "Report scope only: the Power BI Desktop instance is not used.";
     } else if (state.pbix && !state.pbix.has_local_model) {
       $("#instanceHint").textContent = "This file is a live connection; the Power BI Desktop instance is not used.";
     } else if (!state.instances.length) {
-      $("#instanceHint").textContent = "No Power BI Desktop instance is open. Open a .pbix file, then Reload.";
+      $("#instanceHint").textContent = "No Power BI Desktop instance is open. Open a .pbix file, then open the instance list.";
     }
   }
 
@@ -82,15 +85,20 @@ function syncDocumentPanels() {
       state.workspaceHint = data.hint || "";
       $("#workspaceHint").textContent = (state.workspaceHint) ||
         "Type a workspace name to filter, or open the list.";
+      if (!state.workspaces.length) {
+        return data.hint || "No workspaces available. Sign in from Settings.";
+      }
       return data;
     }).catch(function (error) {
       addLog("Workspaces could not be loaded: " + error.message, "error");
+      return error.message || "Workspaces could not be loaded.";
     });
   }
 
   export function loadModelContents() {
     var workspaceId = getSelectValue("modelWorkspace");
-    if (!workspaceId || !apiReady()) return Promise.resolve();
+    if (!apiReady()) return Promise.resolve("The local API is not ready.");
+    if (!workspaceId) return "Choose a model workspace first.";
     $("#workspaceHint").textContent = "Loading model workspace datasets…";
     return api().get(
       "/api/metadata/workspaces/" + encodeURIComponent(workspaceId) +
@@ -106,16 +114,21 @@ function syncDocumentPanels() {
         : "This model workspace has no readable datasets.";
       var current = getSelectItem("serviceReport");
       if (current && current.data) autoSelectCatalog(current.data);
+      if (!state.datasets.length) {
+        return "This model workspace has no readable datasets.";
+      }
       return data;
     }).catch(function (error) {
       $("#workspaceHint").textContent = (error.message);
       addLog((error.message), "error");
+      return error.message || "The model workspace could not be loaded.";
     });
   }
 
   export function loadReportContents() {
     var workspaceId = getSelectValue("reportWorkspace");
-    if (!workspaceId || !apiReady()) return Promise.resolve();
+    if (!apiReady()) return Promise.resolve("The local API is not ready.");
+    if (!workspaceId) return "Choose a report workspace first.";
     $("#reportHint").textContent = "Loading report workspace…";
     return api().get(
       "/api/metadata/workspaces/" + encodeURIComponent(workspaceId) +
@@ -131,11 +144,15 @@ function syncDocumentPanels() {
         ? "Paginated (RDL) reports are marked and cannot be extracted."
         : "This report workspace has no extractable reports.";
       renderRunAction();
+      if (!state.reports.length) {
+        return "This report workspace has no extractable reports.";
+      }
       return data;
     }).catch(function (error) {
       $("#reportHint").textContent = (error.message);
       addLog((error.message), "error");
       renderRunAction();
+      return error.message || "The report workspace could not be loaded.";
     });
   }
 

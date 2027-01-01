@@ -14,7 +14,7 @@ It runs as a local web application on `127.0.0.1` and ships with a command-line 
 |---|---|
 | **Report & model metadata** | Extract report pages, visuals, fields, filters, interactions, slicers, measures, columns, relationships, partitions, and M expressions into Excel. |
 | **TSD documentation** | Generate a single self-contained HTML document from the metadata workbooks, including optional page/visual screenshots from Power BI Service. |
-| **Semantic model analysis** | Measure column and table sizes from VertiPaq DMV data, map report usage across all consuming reports, and classify columns/measures as `Unused`, `Used`, `Must keep`, or `Needs review`. |
+| **Semantic model analysis** | Analyze Service workspaces or the open Power BI Desktop instance; measure VertiPaq sizes, map report usage, and classify columns/measures as `Unused`, `Used`, `Must keep`, or `Needs review`. |
 | **Lineage** | Explore workspace item lineage across semantic models, reports, paginated reports, dashboards, dataflows, and datasources. |
 | **Column & measure lineage** | Inspect model dependencies, M query steps, report visuals, filters, sorting, RLS/OLS, field parameters, and calculated objects in graph or outline view. |
 | **Table sources** | Map Power BI tables to their M source tables and connectors across one or many semantic models. |
@@ -38,7 +38,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full architecture and m
 ## Requirements
 
 - **OS**: Windows (the packaged app includes DLLs for ADOMD and TOM).
-- **Power BI Desktop**: required only for local `.pbix` model extraction via XMLA.
+- **Power BI Desktop**: required for local `.pbix` model extraction and the Desktop source tab in Analysis.
 - **Power BI access**:
   - Web app: a Microsoft 365 account with access to the target workspaces.
   - CLI: a service principal configured through environment variables or `.env` with access to the target workspaces and Fabric APIs.

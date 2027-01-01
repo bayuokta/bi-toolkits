@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from .errors import ExtractionError
 from .fabric_api import ServiceReportRef
@@ -546,6 +546,92 @@ class AnalysisRequest:
             "scan_workers": self.scan_workers,
         }
         return payload
+
+
+def desktop_dataset_id(port: int, catalog: str) -> str:
+    """ID sesi stabil untuk model di instance Power BI Desktop lokal."""
+    return "local-" + str(
+        uuid5(
+            NAMESPACE_URL,
+            f"bi-tools-desktop:{int(port)}:{str(catalog or '').strip()}",
+        )
+    )
+
+
+@dataclass(frozen=True)
+class DesktopAnalysisRequest:
+    """Input analisa semantic model dari instance Power BI Desktop lokal."""
+
+    port: int
+    catalog: str
+    dataset_name: str = ""
+    report_path: Path | None = None
+    include_reports: bool = True
+    expected_file_name: str = ""
+
+    def __post_init__(self) -> None:
+        try:
+            port = int(self.port)
+        except (TypeError, ValueError) as exc:
+            raise ExtractionError(
+                f"Invalid Power BI Desktop instance port: {self.port}."
+            ) from exc
+        if port <= 0 or port > 65535:
+            raise ExtractionError(
+                f"Invalid Power BI Desktop instance port: {self.port}."
+            )
+        object.__setattr__(self, "port", port)
+
+        catalog = str(self.catalog or "").strip()
+        if not catalog:
+            raise ExtractionError("Choose a Power BI Desktop instance first.")
+        object.__setattr__(self, "catalog", catalog)
+
+        default_name = catalog
+        name = str(self.dataset_name or "").strip() or default_name
+        object.__setattr__(self, "dataset_name", name)
+        object.__setattr__(
+            self,
+            "expected_file_name",
+            str(self.expected_file_name or "").strip(),
+        )
+
+        include_reports = bool(self.include_reports)
+        object.__setattr__(self, "include_reports", include_reports)
+
+        raw_path = self.report_path
+        if raw_path is not None and str(raw_path).strip():
+            path = _path(raw_path)
+            if path.suffix.lower() != ".pbix":
+                raise ExtractionError(
+                    f"Report source must be a .pbix file: {path}."
+                )
+            object.__setattr__(self, "report_path", path)
+        else:
+            object.__setattr__(self, "report_path", None)
+
+        if include_reports and self.report_path is None:
+            raise ExtractionError(
+                "The open Power BI Desktop report .pbix could not be detected. "
+                "Choose the .pbix file that is open in Power BI Desktop, or turn "
+                "off Include report usage to analyze the model only."
+            )
+
+    @property
+    def dataset_id(self) -> str:
+        return desktop_dataset_id(self.port, self.catalog)
+
+    def to_run_kwargs(self) -> dict[str, Any]:
+        """Argumen :func:`core.usage_service.analyze_desktop`."""
+        return {
+            "port": self.port,
+            "catalog": self.catalog,
+            "dataset_id": self.dataset_id,
+            "dataset_name": self.dataset_name,
+            "report_path": self.report_path,
+            "include_reports": self.include_reports,
+            "expected_file_name": self.expected_file_name,
+        }
 
 
 # ---------------------------------------------------------------------------

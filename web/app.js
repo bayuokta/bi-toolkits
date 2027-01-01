@@ -7,6 +7,7 @@ import {
   getSelectValue,
   initComboEvents,
   refreshCombo,
+  registerComboLoader,
   setSelectOptions,
   setSelectValue
 } from "./js/core/combo.js";
@@ -50,6 +51,7 @@ import {
   analysisCloseMenu,
   analysisCloseSubmenu,
   analysisCopyItemJson,
+  analysisDesktopInstanceChanged,
   analysisExport,
   analysisExportLineageImage,
   analysisHealthOpen,
@@ -73,6 +75,7 @@ import {
   analysisLineageZoomBy,
   analysisLoad,
   analysisLoadDatasets,
+  analysisLoadInstances,
   analysisLoadLineage,
   analysisMoveRelNode,
   analysisNote,
@@ -93,7 +96,9 @@ import {
   analysisRunMenuAction,
   analysisRunPreview,
   analysisSavePrefs,
+  analysisSetReportPath,
   analysisSetSort,
+  analysisSetSource,
   analysisSetTab,
   analysisSetZoom,
   analysisStop,
@@ -502,6 +507,43 @@ function browseRow(name, target, isDir, selected) {
     });
   }
 
+  function registerPickerLoaders() {
+    registerComboLoader("desktopInstance", function () {
+      return loadInstances();
+    }, { staleMs: 15000 });
+    registerComboLoader("modelWorkspace", function () {
+      return loadWorkspaces();
+    }, { staleMs: 60000 });
+    registerComboLoader("reportWorkspace", function () {
+      return loadWorkspaces();
+    }, { staleMs: 60000 });
+    registerComboLoader("catalog", function () {
+      if (!getSelectValue("modelWorkspace")) return "Choose a model workspace first.";
+      return loadModelContents();
+    }, { staleMs: 60000 });
+    registerComboLoader("serviceReport", function () {
+      if (!getSelectValue("reportWorkspace")) return "Choose a report workspace first.";
+      return loadReportContents();
+    }, { staleMs: 60000 });
+    registerComboLoader("wsSelect", function () {
+      return analysisLoad();
+    }, { staleMs: 60000 });
+    registerComboLoader("modelSelect", function () {
+      if (!getSelectValue("wsSelect")) return "Choose a workspace first.";
+      return analysisLoadDatasets(true);
+    }, { staleMs: 60000 });
+    registerComboLoader("analysisDesktopInstance", function () {
+      return analysisLoadInstances();
+    }, { staleMs: 15000 });
+    registerComboLoader("partitionWsSelect", function () {
+      return partitionLoadState();
+    }, { staleMs: 60000 });
+    registerComboLoader("partitionDatasetSelect", function () {
+      if (!getSelectValue("partitionWsSelect")) return "Choose a workspace first.";
+      return partitionLoadDatasets(true);
+    }, { staleMs: 60000 });
+  }
+
   function bootstrap() {
     if (!apiReady()) {
       addLog("API client did not load; the interface runs in preview mode.", "warn");
@@ -522,6 +564,7 @@ function browseRow(name, target, isDir, selected) {
   function init() {
     initComboEvents();
     enhanceAllSelects();
+    registerPickerLoaders();
     initCompareEvents();
     initBackupEvents();
     installActionLogging();
@@ -589,26 +632,6 @@ function browseRow(name, target, isDir, selected) {
 
     $("#srcBtnDesktop").addEventListener("click", function () { setSource("desktop"); });
     $("#srcBtnService").addEventListener("click", function () { setSource("service"); });
-
-    $("#reloadDesktop").addEventListener("click", function () {
-      loadInstances().then(function () { toast("Instance list refreshed"); });
-    });
-
-    $("#reloadWorkspaces").addEventListener("click", function () {
-      loadWorkspaces().then(function () {
-        if (getSelectValue("modelWorkspace")) loadModelContents();
-        if (getSelectValue("reportWorkspace")) loadReportContents();
-        toast("Workspace catalog loaded");
-      });
-    });
-
-    $("#reloadReport").addEventListener("click", function () {
-      if (!getSelectValue("reportWorkspace")) {
-        toast("Choose a report workspace first");
-        return;
-      }
-      loadReportContents().then(function () { toast("Report list loaded"); });
-    });
 
     $("#pickPbix").addEventListener("click", function () {
       openFilePicker($("#pbixPath").value, ".pbix", function (chosen) {
@@ -785,13 +808,18 @@ function browseRow(name, target, isDir, selected) {
     $("#runAnalyze").addEventListener("click", analysisRun);
     $("#analyzeFromEmpty").addEventListener("click", analysisRun);
     $("#stopAnalyze").addEventListener("click", analysisStop);
-    $("#reloadModelAnalisa").addEventListener("click", function () {
-      if (!getSelectValue("wsSelect")) {
-        toast("Choose a workspace first");
-        return;
-      }
-      analysisLoadDatasets().then(function () {
-        toast("Semantic model list reloaded");
+    $("#analysisSrcService").addEventListener("click", function () {
+      analysisSetSource("service");
+    });
+    $("#analysisSrcDesktop").addEventListener("click", function () {
+      analysisSetSource("desktop");
+    });
+    $("#analysisDesktopInstance").addEventListener("change", function () {
+      analysisDesktopInstanceChanged();
+    });
+    $("#analysisPickReport").addEventListener("click", function () {
+      openFilePicker(state.analysisReportPath || "", ".pbix", function (chosen) {
+        analysisSetReportPath(chosen);
       });
     });
     $("#wsSelect").addEventListener("change", function () {
@@ -853,15 +881,6 @@ function browseRow(name, target, isDir, selected) {
     $("#reloadPartitions").addEventListener("click", partitionLoadInventory);
     $("#partitionsFromEmpty").addEventListener("click", partitionLoadInventory);
     $("#processSelectedPartitions").addEventListener("click", partitionOpenConfirm);
-    $("#reloadPartitionDatasets").addEventListener("click", function () {
-      if (!getSelectValue("partitionWsSelect")) {
-        toast("Choose a workspace first");
-        return;
-      }
-      partitionLoadDatasets().then(function () {
-        toast("Semantic model list reloaded");
-      });
-    });
     $("#partitionWsSelect").addEventListener("change", function () {
       partitionLoadDatasets();
     });

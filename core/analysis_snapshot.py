@@ -189,7 +189,7 @@ def snapshot_from_connection(
         dataset_name=str(run.get("dataset_name") or ""),
         workspace_id=str(run.get("workspace_id") or ""),
         workspace_name=str(meta.get("workspace_name") or ""),
-        method="cache",
+        method=str(meta.get("method") or "cache"),
         report_total=int(run.get("report_total") or 0),
         report_scanned=int(run.get("report_scanned") or 0),
         report_skipped=int(run.get("report_skipped") or 0),
@@ -221,5 +221,9 @@ def snapshot_from_connection(
         table_dependencies=meta.get("table_dependencies") or [],
         hierarchies=stored_hierarchies(conn, dataset_id),
         reports_included=reports_included,
+        source_label=str(meta.get("source_label") or ""),
+        source_file=str(meta.get("source_file") or ""),
+        local_port=int(meta.get("local_port") or 0),
+        local_catalog=str(meta.get("local_catalog") or ""),
     )
     return result

@@ -30,6 +30,7 @@ from core.usage_service import (  # noqa: E402
     HierarchyAnalysis,
     ModelReference,
 )
+from core.xmla_client import DesktopInstance  # noqa: E402
 from server.app import create_app  # noqa: E402
 from server.presenters import analysis as presenter  # noqa: E402
 from server.presenters import analysis_details, analysis_export, analysis_sessions  # noqa: E402
@@ -621,6 +622,226 @@ class AnalysisPresenterTests(unittest.TestCase):
         self.assertTrue(kwargs["refresh"])
         self.assertIsNotNone(kwargs["session"])
         self.assertEqual(payload["dataset"]["id"], DATASET)
+
+    def test_serialize_app_status_marks_report_type_apps(self) -> None:
+        result = fake_result()
+        result.reports = [
+            {
+                "report_id": "report-app",
+                "report_name": "Monitoring Part Sales to AHASS",
+                "workspace_id": WORKSPACE,
+                "workspace_name": "Workspace Uji",
+                "report_format": "PBIR",
+                "status": "app",
+                "message": "Skipped: App backing report.",
+                "modified_at": "",
+                "page_count": 0,
+                "visual_count": 0,
+            }
+        ]
+        data = presenter.serialize_result(result)
+        self.assertEqual(data["reports"][0]["report_type"], "Apps")
+        self.assertEqual(data["reports"][0]["status"], "app")
+        self.assertEqual(data["reports"][0]["report_source"], "Service")
+
+    def test_serialize_local_result_marks_local_report_source(self) -> None:
+        path = self.root / "Sales.pbix"
+        path.write_bytes(b"x")
+        result = fake_result()
+        result.method = "local"
+        result.source_file = f"File: {path}"
+        data = presenter.serialize_result(result)
+        self.assertEqual(data["method"], "local")
+        self.assertEqual(data["reports"][0]["report_type"], "Local report")
+        self.assertEqual(data["reports"][0]["report_source"], "File")
+        self.assertEqual(data["reports"][0]["source_path"], str(path))
+        self.assertEqual(data["reports"][0]["report_url"], "")
+
+    def test_desktop_instances_payload_includes_file_path(self) -> None:
+        instance = DesktopInstance(
+            port=51234,
+            catalog="catalog-guid",
+            model_name="Model",
+            modified="",
+            file_name="Sales",
+            file_path=r"C:\Reports\Sales.pbix",
+        )
+        with patch.object(presenter, "list_instances", return_value=[instance]):
+            data = presenter.desktop_instances_payload()
+        self.assertEqual(data["instances"][0]["port"], 51234)
+        self.assertEqual(data["instances"][0]["file_path"], r"C:\Reports\Sales.pbix")
+        self.assertIn("One instance", data["hint"])
+
+    def test_run_job_desktop_uses_selected_instance_and_report(self) -> None:
+        result = fake_result()
+        instance = DesktopInstance(
+            port=51234,
+            catalog="catalog-guid",
+            model_name="Model",
+            modified="",
+            file_name="Sales",
+            file_path=str(self.root / "Sales.pbix"),
+        )
+        report = self.root / "Sales.pbix"
+        report.write_bytes(b"x")
+        with patch.object(presenter, "list_instances", return_value=[instance]), patch.object(
+            presenter, "validate_desktop_report", return_value=(report, SimpleNamespace())
+        ), patch.object(presenter, "analyze_desktop", return_value=result) as analyze:
+            payload = presenter.run_job(
+                self.store,
+                {
+                    "source": "desktop",
+                    "port": 51234,
+                    "catalog": "catalog-guid",
+                    "report_path": str(report),
+                    "include_reports": True,
+                },
+                lambda _line: None,
+                SimpleNamespace(is_set=lambda: False),
+            )
+        kwargs = analyze.call_args.kwargs
+        self.assertEqual(kwargs["port"], 51234)
+        self.assertEqual(kwargs["catalog"], "catalog-guid")
+        self.assertEqual(kwargs["report_path"], report)
+        self.assertTrue(kwargs["dataset_id"].startswith("local-"))
+        self.assertEqual(kwargs["expected_file_name"], "Sales")
+        self.assertIsNotNone(kwargs["session"])
+        self.assertEqual(payload["dataset"]["id"], DATASET)
+
+    def test_run_job_desktop_auto_uses_detected_report_path(self) -> None:
+        result = fake_result()
+        report = self.root / "Sales.pbix"
+        instance = DesktopInstance(
+            port=51234,
+            catalog="catalog-guid",
+            model_name="Model",
+            modified="",
+            file_name="Sales",
+            file_path=str(report),
+        )
+        report.write_bytes(b"x")
+        with patch.object(presenter, "list_instances", return_value=[instance]), patch.object(
+            presenter, "validate_desktop_report", return_value=(report, SimpleNamespace())
+        ), patch.object(presenter, "analyze_desktop", return_value=result) as analyze:
+            presenter.run_job(
+                self.store,
+                {
+                    "source": "desktop",
+                    "port": 51234,
+                    "catalog": "catalog-guid",
+                    "include_reports": True,
+                },
+                lambda _line: None,
+                SimpleNamespace(is_set=lambda: False),
+            )
+        self.assertEqual(analyze.call_args.kwargs["report_path"], report)
+
+    def test_run_job_desktop_rejects_other_path_when_detected(self) -> None:
+        instance = DesktopInstance(
+            port=51234,
+            catalog="catalog-guid",
+            model_name="Model",
+            modified="",
+            file_name="Sales",
+            file_path=str(self.root / "Detected" / "Sales.pbix"),
+        )
+        selected = self.root / "Other" / "Sales.pbix"
+        selected.parent.mkdir(parents=True)
+        selected.write_bytes(b"x")
+        with patch.object(presenter, "list_instances", return_value=[instance]):
+            with self.assertRaises(ExtractionError) as ctx:
+                presenter.run_job(
+                    self.store,
+                    {
+                        "source": "desktop",
+                        "port": 51234,
+                        "catalog": "catalog-guid",
+                        "report_path": str(selected),
+                        "include_reports": True,
+                    },
+                    lambda _line: None,
+                    SimpleNamespace(is_set=lambda: False),
+                )
+        self.assertIn("does not match the file open", str(ctx.exception))
+
+    def test_run_job_desktop_rejects_closed_instance(self) -> None:
+        with patch.object(presenter, "list_instances", return_value=[]):
+            with self.assertRaises(ExtractionError) as ctx:
+                presenter.run_job(
+                    self.store,
+                    {"source": "desktop", "port": 51234, "catalog": "catalog-guid"},
+                    lambda _line: None,
+                    SimpleNamespace(is_set=lambda: False),
+                )
+        self.assertIn("no longer open", str(ctx.exception))
+
+    def test_preview_payload_local_uses_desktop_connection(self) -> None:
+        presenter._session(DATASET)
+        result = fake_result()
+        result.method = "local"
+        result.local_port = 51234
+        result.local_catalog = "catalog-guid"
+        client = SimpleNamespace(
+            query_sql=lambda _query, timeout=60: [], close=lambda: None
+        )
+        with patch.object(
+            analysis_sessions, "snapshot_from_connection", return_value=result
+        ), patch.object(analysis_details, "open_client", return_value=client) as opened:
+            data = presenter.preview_payload(
+                self.store, DATASET, "column", "Dim Customer", "Customer Name"
+            )
+        self.assertIn("columns", data)
+        self.assertEqual(opened.call_args.kwargs["port"], 51234)
+        self.assertEqual(opened.call_args.kwargs["catalog"], "catalog-guid")
+        self.assertNotIn("endpoint", opened.call_args.kwargs)
+        self.assertNotIn("tokens", opened.call_args.kwargs)
+
+    def test_raw_metadata_local_uses_desktop_connection(self) -> None:
+        presenter._session(DATASET)
+        result = fake_result()
+        result.method = "local"
+        result.local_port = 51234
+        result.local_catalog = "catalog-guid"
+        rows = {
+            "TMSCHEMA_TABLES": [{"ID": 1, "Name": "Dim Customer"}],
+            "TMSCHEMA_COLUMNS": [
+                {
+                    "ID": 10,
+                    "TableID": 1,
+                    "ExplicitName": "Customer Name",
+                    "InferredName": "Customer Name",
+                    "Expression": "None",
+                }
+            ],
+        }
+        client = SimpleNamespace(
+            query=lambda dmv: rows[dmv], close=lambda: None
+        )
+        with patch.object(
+            analysis_sessions, "snapshot_from_connection", return_value=result
+        ), patch.object(analysis_details, "open_client", return_value=client) as opened:
+            data = presenter.raw_metadata_payload(
+                self.store, DATASET, "column", "Dim Customer", "Customer Name"
+            )
+        self.assertTrue(data["found"])
+        self.assertEqual(opened.call_args.kwargs["port"], 51234)
+        self.assertEqual(opened.call_args.kwargs["catalog"], "catalog-guid")
+
+    def test_tmsl_local_uses_tom_worker(self) -> None:
+        result = fake_result()
+        result.method = "local"
+        result.local_port = 51234
+        result.local_catalog = "catalog-guid"
+        worker = SimpleNamespace(tmsl=lambda: '{"name":"Model"}')
+        with patch.object(
+            analysis_details, "_session_result", return_value=result
+        ), patch("core.tom_worker_client.get_tom_worker", return_value=worker) as factory:
+            data = presenter.tmsl_payload(self.store, DATASET)
+        factory.assert_called_once()
+        self.assertEqual(factory.call_args.args[0], "localhost:51234")
+        self.assertEqual(factory.call_args.args[1], "catalog-guid")
+        self.assertIn('"name":"Model"', data["tmsl"])
+        self.assertIn("localhost:51234", data["workspace"])
 
     def test_export_requires_snapshot(self) -> None:
         presenter.reset_sessions()
@@ -1373,6 +1594,16 @@ class AnalysisEndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("settings", response.json())
 
+    def test_desktop_instances_endpoint_delegates(self) -> None:
+        with patch.object(
+            presenter,
+            "desktop_instances_payload",
+            return_value={"instances": [{"port": 51234}], "hint": ""},
+        ):
+            response = self.client.get("/api/analysis/desktop-instances")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["instances"][0]["port"], 51234)
+
     def test_report_detail_endpoint(self) -> None:
         with patch.object(
             presenter,
@@ -1596,6 +1827,44 @@ class AnalysisEndpointTests(unittest.TestCase):
         self.assertEqual(
             self.client.get(f"/api/jobs/{job_id}").json()["result"], {"ok": True}
         )
+
+    def test_run_desktop_starts_job_without_service_auth(self) -> None:
+        captured = {}
+
+        def fake_job(store, payload, log, cancel):
+            captured.update(payload)
+            return {"ok": True}
+
+        with patch.object(presenter, "run_job", fake_job):
+            response = self.client.post(
+                "/api/analysis/run",
+                json={
+                    "source": "desktop",
+                    "port": 51234,
+                    "catalog": "catalog-guid",
+                    "include_reports": False,
+                },
+            )
+            self.assertEqual(response.status_code, 202)
+            job_id = response.json()["job_id"]
+            self.assertTrue(
+                wait_until(
+                    lambda: self.client.get(f"/api/jobs/{job_id}").json()["status"]
+                    != "running"
+                )
+            )
+        self.assertEqual(
+            self.client.get(f"/api/jobs/{job_id}").json()["result"], {"ok": True}
+        )
+        self.assertEqual(captured["source"], "desktop")
+        self.assertEqual(captured["port"], 51234)
+
+    def test_run_desktop_requires_instance(self) -> None:
+        response = self.client.post(
+            "/api/analysis/run",
+            json={"source": "desktop", "include_reports": False},
+        )
+        self.assertEqual(response.status_code, 400)
 
     def test_preview_endpoint_requires_item(self) -> None:
         response = self.client.post(

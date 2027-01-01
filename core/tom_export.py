@@ -27,14 +27,29 @@ def _database(server: Any, catalog: str) -> Any:
         ) from exc
 
 
-def export_model(server: Any, catalog: str, target: Path | str) -> dict[str, Any]:
-    """Tulis definisi model ke ``definition/`` (TMDL) + ``model.bim`` (TMSL)."""
+def serialize_tmsl(server: Any, catalog: str) -> str:
+    """Serialisasi database TOM ke teks TMSL (model.bim)."""
     from .tom_client import load_tom
 
     load_tom()
     from Microsoft.AnalysisServices.Tabular import (  # noqa: WPS433 - lazy .NET
         JsonSerializer,
         SerializeOptions,
+    )
+
+    database = _database(server, catalog)
+    try:
+        return str(JsonSerializer.SerializeDatabase(database, SerializeOptions()))
+    except Exception as exc:  # noqa: BLE001 - serializer melempar .NET exception
+        raise ExtractionError(f"TMSL serialization failed: {exc}") from exc
+
+
+def export_model(server: Any, catalog: str, target: Path | str) -> dict[str, Any]:
+    """Tulis definisi model ke ``definition/`` (TMDL) + ``model.bim`` (TMSL)."""
+    from .tom_client import load_tom
+
+    load_tom()
+    from Microsoft.AnalysisServices.Tabular import (  # noqa: WPS433 - lazy .NET
         TmdlSerializer,
     )
 
@@ -47,10 +62,7 @@ def export_model(server: Any, catalog: str, target: Path | str) -> dict[str, Any
     except Exception as exc:  # noqa: BLE001 - serializer melempar .NET exception
         raise ExtractionError(f"TMDL serialization failed: {exc}") from exc
 
-    try:
-        text = str(JsonSerializer.SerializeDatabase(database, SerializeOptions()))
-    except Exception as exc:  # noqa: BLE001
-        raise ExtractionError(f"TMSL serialization failed: {exc}") from exc
+    text = serialize_tmsl(server, catalog)
     (root / "model.bim").write_text(text, encoding="utf-8")
 
     files = [path for path in root.rglob("*") if path.is_file()]

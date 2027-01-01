@@ -55,7 +55,7 @@ The only SQLite connection is `sqlite3.connect(":memory:")` used by the Analysis
 - Access tokens are kept in process memory. The refresh token cache is stored by `azure-identity` in the OS credential store (`%LOCALAPPDATA%\.IdentityService\bi-tools.nocae`, DPAPI-encrypted).
 - **Sign out** deletes the persisted cache and clears workspace/lineage caches.
 - XMLA/TOM for the user run in Tk message-loop child processes (`cli\xmla_worker.py`, `cli\tom_worker.py`) because MSOLAP interactive login cannot be pumped from the uvicorn job thread. Workers are cached per endpoint+catalog with a small LRU and an idle timeout.
-- Local Desktop XMLA uses an interactive MSOLAP connection to `localhost:<port>` without any token.
+- Local Desktop XMLA/TOM uses `localhost:<port>` without any token. Analysis Desktop lists open instances from `msmdsrv.exe` ports, reads the `.pbix` path from the parent PBIDesktop command line when available, and falls back to a validated manual `.pbix` choice. Preview/raw metadata reuse the local port and catalog; Model details (TMSL) uses the TOM worker for local Desktop.
 
 ### CLI (service principal)
 
@@ -119,9 +119,9 @@ No Admin API or Scanner API is used.
 - `column_stats.py` — VertiPaq DMV parsing: data/hierarchy/dictionary sizes, cardinality, table rows, storage metadata, measures/functions stats.
 - `analysis_model.py` / `analysis_deps.py` — result dataclasses, model references, dependency graph, verdict logic.
 - `report_usage.py` — scans PBIR/PBIR-Legacy definitions for visual/filter/sort/formatting/visual-calculation/field-parameter usage, report-level measures, custom visuals.
-- `analysis_scan.py` — Fabric downstream report discovery (the only discovery source for Analysis), definition scans, session cache, coverage accounting.
-- `usage_store.py` — in-memory SQLite schema and snapshot serialization for one Analysis session.
-- `usage_service.py` — XMLA model load + report scan orchestration, coverage text, verdicts, output naming.
+- `analysis_scan.py` - Fabric downstream report discovery for Service (the only Service discovery source), App backing-report classification (shared `app_reports.py` flags/prefix, plus member REST `reports_in_group` lookup for duplicate display names), local `.pbix` definition extraction, definition scans, session cache, coverage accounting.
+- `usage_store.py` - in-memory SQLite schema and snapshot serialization for one Analysis session.
+- `usage_service.py` - XMLA model load + report scan orchestration for Service (`analyze_dataset`) and Desktop (`analyze_desktop`), coverage text, verdicts, output naming. Desktop analysis connects to `localhost:<port>` without tokens, validates the detected/selected `.pbix` against the Desktop window/model, and reads only that local report.
 - `model_health.py` / `best_practice.py` / `report_practice.py` / `report_health` exports — heuristic health findings, Tabular Editor BPA curated rules, PBI Inspector report practice score.
 - `analysis_lineage.py` / `analysis_lineage_layout.py` — model column/measure/table lineage graph, M steps, report chains, grouped canvas layout, outline.
 - `m_lineage.py` — M expression parser for column source lineage and table-source registry.

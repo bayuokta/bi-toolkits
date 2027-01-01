@@ -11,13 +11,13 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import re
 import threading
 import time
 from collections import deque
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from .app_reports import looks_like_app
 from .auth import EntraTokens, fabric_provider
 from .errors import ExtractionError
 from .fabric_api import FabricReportClient
@@ -85,16 +85,6 @@ NODE_TYPE_LABELS = {
     "datasource": "Datasource",
 }
 
-APP_PREFIX = re.compile(r"^\s*\[app\]", re.IGNORECASE)
-APP_FLAG_FIELDS = (
-    "isApp",
-    "is_app",
-    "appId",
-    "appID",
-    "app_id",
-    "pbiAppId",
-    "publishedAppId",
-)
 DATASOURCE_SOURCE_TYPES = {"semanticmodel", "dataset", "dataflow"}
 
 
@@ -349,24 +339,6 @@ def _merge_responses(
     return items, workspace_names, relations
 
 
-def _looks_like_app(item: dict[str, Any]) -> bool:
-    """True untuk report backing Power BI App."""
-    for field in APP_FLAG_FIELDS:
-        value = item.get(field)
-        if isinstance(value, bool) and value:
-            return True
-        if (
-            isinstance(value, str)
-            and value.strip()
-            and value.strip().lower() not in ("false", "0", "none", "no")
-        ):
-            return True
-    for field in ("displayName", "name", "title"):
-        if APP_PREFIX.match(str(item.get(field) or "")):
-            return True
-    return False
-
-
 def _workspace_reports(
     principal: Any,
     workspace_id: str,
@@ -417,7 +389,7 @@ def _resolve_app_nodes(
     bernama ``[App] ...`` ditandai App.
     """
     app_ids = {
-        ident for ident, item in items.items() if _looks_like_app(item)
+        ident for ident, item in items.items() if looks_like_app(item)
     }
     grouped: dict[tuple[str, str], list[str]] = {}
     for ident, item in items.items():
@@ -453,7 +425,7 @@ def _resolve_app_nodes(
             present = [ident for ident in ids if ident in rows]
             for ident in ids:
                 row = rows.get(ident)
-                if row is not None and _looks_like_app(row):
+                if row is not None and looks_like_app(row):
                     app_ids.add(ident)
                 elif row is None and len(ids) > 1 and present:
                     # Member REST hanya mengembalikan report yang terlihat;

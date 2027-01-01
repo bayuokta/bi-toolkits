@@ -4,6 +4,17 @@ This guide covers the BI Tools web interface. The UI is English-only. For CLI us
 
 ## 1. Signing In and Preferences
 
+### Picker Lists and Lazy Loading
+
+All workspace, semantic model, report, Desktop instance, and other selection lists load lazily when their dropdown is opened:
+
+- If a list is empty, failed earlier, or stale, it refreshes automatically; cached options remain visible while the refresh runs.
+- When not signed in, the popup shows a clear hint such as “Sign in from Settings…” and a **Refresh list** action; after signing in, reopening the dropdown or pressing **Refresh list** loads the data again.
+- **Refresh list** in the popup footer forces a manual reload for that dropdown.
+- Dependent pickers refresh automatically when their parent selection changes (e.g. choose a workspace, then open Semantic model or Report).
+- Result/action buttons use specific verbs: **Load inventory**, **Refresh lineage**, **Refresh metadata**, **Rebuild document**. There are no generic Reload buttons beside input pickers.
+
+
 Open **Settings** first:
 
 1. Enter your tenant ID if required and click **Sign in with Microsoft 365**.
@@ -71,12 +82,16 @@ Manual keys include `document.*` and `report.*` for document metadata, signatori
 
 ## 3. Model Analysis
 
-**Model analysis** is read-only. Select a workspace and semantic model, then click **Analyze now** (or **Analysis**). It does not auto-run on selection and does not load old snapshots from disk.
+**Model analysis** is read-only. Choose a source tab (**Service** or **Desktop**), then click **Analyze now** (or **Analysis**). It does not auto-run on selection and does not load old snapshots from disk.
+
+- **Service**: select a workspace and semantic model from Power BI Service (XMLA Read required). Report usage is discovered through Fabric REST beta downstream relations.
+- **Desktop**: select an open Power BI Desktop instance. The semantic model is read from the live local instance (`localhost:<port>`), so no sign-in is needed for model metadata. The report `.pbix` path is auto-detected from the PBIDesktop process; normally only the instance picker is shown. If the full path cannot be read (for example an unsaved/untitled file), the **Report (.pbix)** field and **Choose...** button appear as a fallback so you can choose the `.pbix` that is open in that Desktop window.
+- Desktop matching checks: the `.pbix` must contain a local model and a readable report definition, its filename must match the open Desktop window, and at least one report field must exist in the active model. A thin/live-connection `.pbix` is rejected (use **Service**); a mismatched report is rejected with a clear message. Turn off **Include report usage** to analyze the model only. Report usage reads the saved `.pbix` from disk, so save in Power BI Desktop first to include unsaved report changes.
 
 ### Analysis options
 
 - **Include report usage (pages, visuals, filters)** is enabled by default. Disabling it performs a fast model-only analysis: report usage is skipped, unreferenced fields become **Needs review** instead of **Unused**, and the Report results tab stays empty.
-- **Include reports from other workspaces** controls whether downstream reports outside the model workspace are scanned.
+- **Include reports from other workspaces** (Service only) controls whether downstream reports outside the model workspace are scanned.
 - **Stop** cancels a running analysis and saves partial results with incomplete coverage.
 
 ### Column sizes
@@ -96,8 +111,8 @@ Requires Premium/PPU/Fabric capacity with XMLA Read. Direct Lake models that are
 
 Report usage is built from definitions, not field-name guessing:
 
-1. Fabric REST beta `relations/downstream` lists directly dependent reports for the dataset.
-2. Report definitions are downloaded through Fabric `getDefinition` (PBIR and PBIR-Legacy supported; RDL/paginated skipped as `unsupported`).
+1. Service: Fabric REST beta `relations/downstream` lists directly dependent reports for the dataset. Desktop: the single `.pbix` tied to the selected open Desktop instance is used (no Fabric discovery).
+2. Report definitions are downloaded through Fabric `getDefinition` for Service, or extracted from the local `.pbix` for Desktop (PBIR and PBIR-Legacy supported; RDL/paginated skipped as `unsupported`).
 3. Visual fields, report/page/visual filters, sort, conditional formatting, and visual calculations are scanned.
 4. In-model usage is derived without extra requests: measure references, calculated objects, relationships, sort-by, hierarchies, RLS/OLS, calculation items, KPIs, calculated table columns, and M steps.
 
@@ -112,7 +127,7 @@ Verdicts:
 
 Coverage is always shown. If report discovery fails or some reports cannot be scanned, fields without references become **Needs review**—never “safe to delete”.
 
-Reports from **My Workspace** and Power BI App backing reports (`[App] …`) are excluded from usage analysis. Sources such as subscriptions, alerts, Excel/ad-hoc usage, Q&A, and end-user personalization are not detected.
+Reports from **My Workspace** and Power BI App backing reports are excluded from usage analysis. App backing reports are recognized from Fabric App flags/prefix or by matching duplicate downstream names against the workspace member report list (same detection as the Lineage page); they appear in **Report results** with type **Apps** and are counted as `App skipped` in coverage, not as failed reports. Sources such as subscriptions, alerts, Excel/ad-hoc usage, Q&A, and end-user personalization are not detected.
 
 ### Tabs
 
@@ -218,7 +233,7 @@ Source labels use the same M registry as workbook sheets `24_Table_Source_Mappin
 - Depth: 1–15 levels; maximum 300 graph nodes (excess nodes are reported as truncated).
 - Node type filter, zoom −/+/Fit, canvas pan/drag, click node for details.
 - **Set as root** or double-click a workspace item node to re-root the graph. Datasource nodes cannot be root.
-- **Reload lineage** forces a fresh fetch.
+- **Refresh lineage** forces a fresh fetch.
 - Relationship data comes from Fabric REST beta `relations/upstream` and `relations/downstream`, cached in memory with a short TTL.
 
 ### App reports and datasources

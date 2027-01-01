@@ -596,8 +596,8 @@ class WebSmokeTests(unittest.TestCase):
             )
             self.assertIn("Updated " + expected, note, zone)
 
-    def test_compare_reload_buttons_refresh_lists(self) -> None:
-        """Tombol Reload di Source/Target menyegarkan instance dan workspace."""
+    def test_compare_lazy_combo_refreshes_lists(self) -> None:
+        """Membuka dropdown Compare memuat ulang instance dan workspace."""
 
         page = self.open_page()
         calls = {"count": 0}
@@ -652,7 +652,10 @@ class WebSmokeTests(unittest.TestCase):
                 combo.setSelectValue('cmpSourceDesktop', '5000');
             }"""
         )
-        page.click("#cmpSourceDesktopReload")
+        page.locator(
+            '#cmpSourceSide [data-cmp-kind="desktop"] .combo-button'
+        ).click()
+        page.wait_for_selector("#comboPopup:not([hidden])")
         page.wait_for_function(
             "() => document.querySelectorAll('#cmpSourceDesktop option').length === 3"
         )
@@ -661,11 +664,11 @@ class WebSmokeTests(unittest.TestCase):
             page.evaluate("() => document.getElementById('cmpSourceDesktop').value"),
             "5000",
         )
-        self.assertFalse(
-            page.evaluate("() => document.getElementById('cmpSourceDesktopReload').disabled")
-        )
+        self.assertTrue(page.is_visible("#comboRefreshBtn"))
 
-        page.click("#cmpTargetWorkspaceReload")
+        page.locator(
+            '#cmpTargetSide [data-cmp-kind="dataset"] .combo-button'
+        ).first.click()
         page.wait_for_function(
             "() => document.querySelectorAll('#cmpTargetWorkspace option').length === 3"
         )
@@ -676,8 +679,8 @@ class WebSmokeTests(unittest.TestCase):
         )
         self.assertIn("Workspace Two", labels)
 
-    def test_compare_model_reload_preserves_selection(self) -> None:
-        """Reload semantic model menyegarkan daftar dan mempertahankan pilihan."""
+    def test_compare_model_lazy_combo_preserves_selection(self) -> None:
+        """Refresh daftar semantic model lewat dropdown mempertahankan pilihan."""
 
         page = self.open_page()
         calls = {"count": 0}
@@ -709,10 +712,6 @@ class WebSmokeTests(unittest.TestCase):
         page.wait_for_function(
             "() => document.querySelectorAll('#cmpSourceWorkspace option').length === 2"
         )
-        self.assertTrue(
-            page.evaluate("() => document.getElementById('cmpSourceModelReload').disabled")
-        )
-
         page.evaluate(
             """async () => {
                 const combo = await import('/js/core/combo.js');
@@ -724,17 +723,15 @@ class WebSmokeTests(unittest.TestCase):
         page.wait_for_function(
             "() => document.querySelectorAll('#cmpSourceModel option').length === 2"
         )
-        self.assertFalse(
-            page.evaluate("() => document.getElementById('cmpSourceModelReload').disabled")
-        )
-
         page.evaluate(
             """async () => {
                 const combo = await import('/js/core/combo.js');
                 combo.setSelectValue('cmpSourceModel', 'm1');
             }"""
         )
-        page.click("#cmpSourceModelReload")
+        page.locator(
+            '#cmpSourceSide [data-cmp-kind="dataset"] .combo-button'
+        ).nth(1).click()
         page.wait_for_function(
             "() => document.querySelectorAll('#cmpSourceModel option').length === 3"
         )
@@ -742,9 +739,51 @@ class WebSmokeTests(unittest.TestCase):
         self.assertEqual(
             page.evaluate("() => document.getElementById('cmpSourceModel').value"), "m1"
         )
-        self.assertFalse(
-            page.evaluate("() => document.getElementById('cmpSourceModelReload').disabled")
+
+    def test_combo_lazy_load_retries_after_login_hint(self) -> None:
+        """Dropdown kosong menampilkan hint login dan bisa direfresh ulang."""
+
+        page = self.open_page()
+        calls = {"count": 0}
+
+        def analysis_state(route) -> None:
+            calls["count"] += 1
+            if calls["count"] == 1:
+                payload = {
+                    "workspaces": [],
+                    "hint": "Sign in from Settings to load workspaces.",
+                    "credentials_missing": ["TENANT_ID"],
+                    "settings": {},
+                }
+            else:
+                payload = {
+                    "workspaces": [
+                        {"id": "ws1", "label": "Workspace One", "name": "Workspace One"}
+                    ],
+                    "hint": "",
+                    "credentials_missing": [],
+                    "settings": {},
+                }
+            route.fulfill(json=payload, status=200)
+
+        page.route(
+            re.compile(r".*/api/analysis/state.*"),
+            analysis_state,
         )
+        self.show_view(page, "analisa")
+        page.locator(
+            '#view-analisa .field .combo-button'
+        ).first.click()
+        page.wait_for_selector("#comboPopup:not([hidden])")
+        page.wait_for_function(
+            "() => document.getElementById('comboEmpty').textContent"
+            ".includes('Sign in from Settings')"
+        )
+        page.click("#comboRefreshBtn")
+        page.wait_for_function(
+            "() => document.querySelectorAll('#wsSelect option').length === 2"
+        )
+        self.assertGreaterEqual(calls["count"], 2)
 
     def test_compare_diff_loads_lazily_on_selection(self) -> None:
         """Hasil compare ringan; diff diambil dari endpoint item saat dipilih."""
@@ -876,6 +915,149 @@ class WebSmokeTests(unittest.TestCase):
         self.assertFalse(page.is_visible("#analyzeTableWrap"))
         text = page.inner_text("#analyzeEmptyText").lower()
         self.assertTrue(text)
+
+    def test_analysis_desktop_tab_lazy_loads_instance_and_report_path(self) -> None:
+        page = self.open_page()
+        calls = {"count": 0}
+
+        def desktop_instances(route) -> None:
+            calls["count"] += 1
+            route.fulfill(
+                json={
+                    "instances": [
+                        {
+                            "port": 51234,
+                            "catalog": "catalog-guid",
+                            "file_name": "Sales",
+                            "file_path": r"C:\Reports\Sales.pbix",
+                            "model_name": "Model",
+                            "modified": "",
+                            "label": "Sales - localhost:51234",
+                        }
+                    ],
+                    "hint": "One instance was found and selected automatically.",
+                },
+                status=200,
+            )
+
+        page.route(
+            re.compile(r".*/api/analysis/desktop-instances.*"),
+            desktop_instances,
+        )
+        self.show_view(page, "analisa")
+        self.assertEqual(calls["count"], 0)
+        page.click("#analysisSrcDesktop")
+        self.assertTrue(page.is_visible("#analysisPaneDesktop"))
+        self.assertFalse(page.is_visible("#analysisPaneService"))
+        self.assertTrue(page.is_hidden("#analysisReportField"))
+        self.assertEqual(calls["count"], 0)
+        page.locator("#analysisPaneDesktop .combo-button").first.click()
+        page.wait_for_function(
+            "() => document.querySelectorAll('#analysisDesktopInstance option').length === 2"
+        )
+        page.wait_for_function(
+            "() => document.getElementById('analysisReportPath').value === 'C:\\\\Reports\\\\Sales.pbix'"
+        )
+        self.assertEqual(calls["count"], 1)
+        self.assertEqual(
+            page.evaluate(
+                "() => document.getElementById('analysisDesktopInstance').value"
+            ),
+            "51234|catalog-guid",
+        )
+        self.assertTrue(page.is_hidden("#analysisReportField"))
+        self.assertTrue(
+            page.evaluate(
+                "() => document.getElementById('analysisDesktopGrid').classList.contains('is-single')"
+            )
+        )
+        self.assertIn(
+            "Report: Sales detected from the open Desktop window.",
+            page.inner_text("#analysisInstanceHint"),
+        )
+        self.assertEqual(
+            page.get_attribute("#analysisInstanceHint", "title"),
+            r"C:\Reports\Sales.pbix",
+        )
+        with page.expect_response(
+            lambda response: "desktop-instances" in response.url
+        ):
+            page.click("#comboRefreshBtn")
+        self.assertEqual(calls["count"], 2)
+
+    def test_analysis_source_layout_header_and_inline_checkboxes(self) -> None:
+        page = self.open_page()
+        self.show_view(page, "analisa")
+        self.assertTrue(
+            page.evaluate(
+                "() => Boolean(document.querySelector('#analysisSrcService').closest('.panel-head'))"
+            )
+        )
+        self.assertEqual(
+            page.locator('.panel-body .segmented[aria-label="Analysis source"]').count(),
+            0,
+        )
+        first = page.locator("label.check:has(#includeReports)").bounding_box()
+        second = page.locator("label.check:has(#includeOther)").bounding_box()
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(second)
+        self.assertAlmostEqual(first["y"], second["y"], delta=2)
+        self.assertGreater(second["x"], first["x"])
+        self.assertTrue(page.is_visible("#includeOtherOption"))
+        page.click("#analysisSrcDesktop")
+        self.assertTrue(page.is_hidden("#includeOtherOption"))
+        self.assertTrue(page.is_visible("label.check:has(#includeReports)"))
+        self.assertTrue(page.is_hidden("#analysisReportField"))
+        page.click("#analysisSrcService")
+        self.assertTrue(page.is_visible("#includeOtherOption"))
+
+    def test_analysis_desktop_shows_report_fallback_when_path_missing(self) -> None:
+        page = self.open_page()
+        page.route(
+            re.compile(r".*/api/analysis/desktop-instances.*"),
+            lambda route: route.fulfill(
+                json={
+                    "instances": [
+                        {
+                            "port": 51234,
+                            "catalog": "catalog-guid",
+                            "file_name": "Sales",
+                            "file_path": "",
+                            "model_name": "Model",
+                            "modified": "",
+                            "label": "Sales - localhost:51234",
+                        }
+                    ],
+                    "hint": "One instance was found and selected automatically.",
+                },
+                status=200,
+            ),
+        )
+        self.show_view(page, "analisa")
+        page.click("#analysisSrcDesktop")
+        page.locator("#analysisPaneDesktop .combo-button").first.click()
+        page.wait_for_function(
+            "() => document.querySelectorAll('#analysisDesktopInstance option').length === 2"
+        )
+        page.wait_for_function(
+            "() => !document.getElementById('analysisReportField').hidden"
+        )
+        self.assertTrue(page.is_visible("#analysisReportField"))
+        self.assertTrue(page.is_visible("#analysisPickReport"))
+        self.assertTrue(
+            page.evaluate(
+                "() => document.getElementById('analysisReportPath').value === ''"
+            )
+        )
+        self.assertIn(
+            "could not be detected",
+            page.inner_text("#analysisInstanceHint"),
+        )
+        self.assertTrue(
+            page.evaluate(
+                "() => !document.getElementById('analysisDesktopGrid').classList.contains('is-single')"
+            )
+        )
 
     def test_analysis_dax_tab_renders_template_columns(self) -> None:
         """Tab DAX expressions memakai 10 kolom UI (Expression dihapus)."""

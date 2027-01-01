@@ -1,4 +1,4 @@
-import { getSelectValue, setSelectOptions } from "../core/combo.js";
+import { getSelectValue, setSelectOptions, setSelectValue } from "../core/combo.js";
 import { $, $$, escapeHtml } from "../core/dom.js";
 import { fmtInt, localDateTime } from "../core/format.js";
 import { icon } from "../core/icons.js";
@@ -164,7 +164,8 @@ import { addLog, startJob, reportError } from "../core/jobs.js";
   }
 
   export function partitionLoadState() {
-    if (!apiReady()) return Promise.resolve();
+    if (!apiReady()) return Promise.resolve("The local API is not ready.");
+    var previousWorkspace = getSelectValue("partitionWsSelect");
     return api().get("/api/partitions/state").then(function (data) {
       state.partitionStateLoaded = true;
       setSelectOptions(
@@ -172,9 +173,16 @@ import { addLog, startJob, reportError } from "../core/jobs.js";
         (data.workspaces || []).map(function (item) {
           return { value: item.id, label: item.label, data: item };
         }),
-        "Choose a workspace…"
+        "Choose a workspace."
       );
-      setSelectOptions("partitionDatasetSelect", [], "Choose a semantic model…");
+      var nextWorkspace = getSelectValue("partitionWsSelect");
+      if (!nextWorkspace || nextWorkspace !== previousWorkspace) {
+        setSelectOptions("partitionDatasetSelect", [], "Choose a semantic model.");
+        state.partitions = null;
+        state.partitionLoaded = false;
+        state.partitionSelected = {};
+        state.partitionOpen = {};
+      }
       var missing = data.credentials_missing || [];
       setChip(
         $("#partitionSourceChip"),
@@ -185,39 +193,57 @@ import { addLog, startJob, reportError } from "../core/jobs.js";
       );
       $("#partitionHint").textContent = (data.hint) || "";
       partitionRender();
+      if (!(data.workspaces || []).length) {
+        return data.hint || "No workspaces available. Sign in from Settings.";
+      }
       return data;
     }).catch(function (error) {
       addLog("Partition catalog could not be read: " + error.message, "warn");
+      return error.message || "Partition workspaces could not be read.";
     });
   }
 
-  export function partitionLoadDatasets() {
+  export function partitionLoadDatasets(keep) {
     var workspaceId = getSelectValue("partitionWsSelect");
-    state.partitions = null;
-    state.partitionLoaded = false;
-    state.partitionSelected = {};
-    state.partitionOpen = {};
-    if (!workspaceId || !apiReady()) {
-      setSelectOptions("partitionDatasetSelect", [], "Choose a semantic model…");
-      partitionRender();
-      return Promise.resolve();
+    var previousDataset = getSelectValue("partitionDatasetSelect");
+    if (!keep) {
+      state.partitions = null;
+      state.partitionLoaded = false;
+      state.partitionSelected = {};
+      state.partitionOpen = {};
     }
-    setSelectOptions("partitionDatasetSelect", [], "Loading semantic models…");
+    if (!workspaceId || !apiReady()) {
+      setSelectOptions("partitionDatasetSelect", [], "Choose a semantic model.");
+      if (!keep) partitionRender();
+      return Promise.resolve("Choose a workspace first.");
+    }
+    if (!keep) setSelectOptions("partitionDatasetSelect", [], "Loading semantic models.");
     return api().get(
       "/api/partitions/workspaces/" + encodeURIComponent(workspaceId) + "/datasets"
     ).then(function (data) {
+      var datasets = data.datasets || [];
       setSelectOptions(
         "partitionDatasetSelect",
-        (data.datasets || []).map(function (item) {
+        datasets.map(function (item) {
           return { value: item.id, label: item.name, data: item };
         }),
-        "Choose a semantic model…"
+        "Choose a semantic model."
       );
+      if (keep && previousDataset) {
+        var exists = datasets.some(function (item) {
+          return String(item.id) === String(previousDataset);
+        });
+        if (exists) setSelectValue("partitionDatasetSelect", previousDataset);
+      }
       partitionRender();
+      if (!datasets.length) {
+        return "This workspace has no readable semantic models.";
+      }
       return data;
     }).catch(function (error) {
-      setSelectOptions("partitionDatasetSelect", [], "Choose a semantic model…");
+      if (!keep) setSelectOptions("partitionDatasetSelect", [], "Choose a semantic model.");
       reportError(error);
+      return error.message || "Semantic models could not be loaded.";
     });
   }
 

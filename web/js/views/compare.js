@@ -2,6 +2,7 @@
 
 import {
   getSelectValue,
+  registerComboLoader,
   setSelectOptions,
   setSelectValue
 } from "../core/combo.js";
@@ -182,13 +183,7 @@ function fillCompareSide(side, previous) {
   if (!previous.workspace || !getSelectValue(prefix + "Workspace")) {
     return Promise.resolve();
   }
-  syncCompareModelReload(side);
-  return loadCompareDatasets(side).then(function () {
-    if (previous.model) {
-      setSelectValue(prefix + "Model", previous.model);
-    }
-    syncCompareModelReload(side);
-  });
+  return loadCompareDatasets(side, previous.model);
 }
 
 function sideSelection(side) {
@@ -201,105 +196,94 @@ function sideSelection(side) {
   };
 }
 
-function refreshCompareState(button) {
-  if (!apiReady()) return Promise.resolve();
-  var previous = {
-    source: sideSelection("source"),
-    target: sideSelection("target")
-  };
-  var label = button ? button.textContent : "";
-  if (button) {
-    button.disabled = true;
-    button.textContent = "Reloading…";
-  }
+function compareWorkspaceOptions() {
+  var data = state.compareState || {};
+  return (data.workspaces || []).map(function (item) {
+    return { value: item.id, label: item.label || item.name || item.id };
+  });
+}
+
+function compareInstanceOptions() {
+  var data = state.compareState || {};
+  return (data.instances || []).map(function (item) {
+    return {
+      value: String(item.port),
+      label: item.file_name
+        ? item.file_name + " – localhost:" + item.port
+        : item.model_name + " – localhost:" + item.port
+    };
+  });
+}
+
+function refreshCompareStateData() {
+  if (!apiReady()) return Promise.resolve("The local API is not ready.");
   return api().get("/api/compare/state?t=" + Date.now()).then(function (data) {
     state.compareState = data;
-    return Promise.all([
-      fillCompareSide("source", previous.source),
-      fillCompareSide("target", previous.target)
-    ]).then(function () {
-      setCompareType("source", state.compareSourceType);
-      setCompareType("target", state.compareTargetType);
-      var lost = ["source", "target"].filter(function (side) {
-        var prefix = sidePrefix(side);
-        return previous[side].desktop &&
-          !getSelectValue(prefix + "Desktop");
-      });
-      var message = "Lists reloaded";
-      if (!(data.instances || []).length && data.instance_hint) {
-        message = data.instance_hint;
-      } else if (lost.length) {
-        message = "The selected Desktop instance is no longer open.";
+    return data;
+  });
+}
+
+function refreshCompareWorkspaces() {
+  return refreshCompareStateData().then(function (data) {
+    var options = compareWorkspaceOptions();
+    ["source", "target"].forEach(function (side) {
+      var prefix = sidePrefix(side);
+      var select = $("#" + prefix + "Workspace");
+      if (!select) return;
+      var previous = getSelectValue(prefix + "Workspace");
+      setSelectOptions(prefix + "Workspace", options, "Choose a workspace.");
+      if (previous && getSelectValue(prefix + "Workspace") !== previous) {
+        setSelectOptions(prefix + "Model", [], "Choose a semantic model.");
       }
-      toast(message);
     });
-  }).catch(function (error) {
-    reportError(error);
-  }).finally(function () {
-    if (button) {
-      button.disabled = false;
-      button.textContent = label;
+    setSelectOptions("cmpSourceDesktop", compareInstanceOptions(), "Choose a Desktop instance.");
+    setSelectOptions("cmpTargetDesktop", compareInstanceOptions(), "Choose a Desktop instance.");
+    if (!options.length) {
+      return data.hint || "No workspaces available. Sign in from Settings.";
     }
+    return data;
+  }).catch(function (error) {
+    return error.message || "Workspaces could not be loaded.";
+  });
+}
+
+function refreshCompareDesktops() {
+  return refreshCompareStateData().then(function (data) {
+    var options = compareInstanceOptions();
+    setSelectOptions("cmpSourceDesktop", options, "Choose a Desktop instance.");
+    setSelectOptions("cmpTargetDesktop", options, "Choose a Desktop instance.");
+    if (!options.length) {
+      return data.instance_hint || data.hint || "No Power BI Desktop instance is open.";
+    }
+    return data;
+  }).catch(function (error) {
+    return error.message || "Power BI Desktop instances could not be loaded.";
   });
 }
 
 function loadCompareDatasets(side, keep) {
   var prefix = sidePrefix(side);
   var workspace = getSelectValue(prefix + "Workspace");
-  syncCompareModelReload(side);
   if (!workspace) {
-    setSelectOptions(prefix + "Model", [], "Choose a semantic model…");
-    return Promise.resolve();
+    setSelectOptions(prefix + "Model", [], "Choose a semantic model.");
+    return Promise.resolve("Choose a workspace first.");
   }
   return api().get(
     "/api/analysis/workspaces/" + encodeURIComponent(workspace) + "/datasets"
   ).then(function (data) {
-    var options = (data.datasets || []).map(function (item) {
+    var datasets = data.datasets || [];
+    setSelectOptions(prefix + "Model", datasets.map(function (item) {
       return { value: item.id, label: item.label || item.name || item.id };
-    });
-    setSelectOptions(prefix + "Model", options, "Choose a semantic model…");
+    }), "Choose a semantic model.");
     if (keep) setSelectValue(prefix + "Model", keep);
-    return options;
+    if (!datasets.length) {
+      return "This workspace has no readable semantic models.";
+    }
+    return data;
   }).catch(function (error) {
-    setSelectOptions(prefix + "Model", [], "Choose a semantic model…");
+    setSelectOptions(prefix + "Model", [], "Choose a semantic model.");
     reportError(error);
-  });
-}
-
-function syncCompareModelReload(side) {
-  var prefix = sidePrefix(side);
-  var button = $("#" + prefix + "ModelReload");
-  if (!button) return;
-  button.disabled =
-    !getSelectValue(prefix + "Workspace") || button.dataset.busy === "true";
-}
-
-function refreshCompareModels(side, button) {
-  if (!apiReady()) return Promise.resolve();
-  var prefix = sidePrefix(side);
-  if (!getSelectValue(prefix + "Workspace")) {
-    toast("Choose a workspace first");
-    return Promise.resolve();
-  }
-  var current = getSelectValue(prefix + "Model");
-  var label = button ? button.textContent : "";
-  if (button) {
-    button.dataset.busy = "true";
-    button.disabled = true;
-    button.textContent = "Reloading…";
-  }
-  return loadCompareDatasets(side, current).then(function () {
-    if (current && !getSelectValue(prefix + "Model")) {
-      toast("The selected semantic model is no longer available.");
-    } else {
-      toast("Semantic models reloaded");
-    }
-  }).finally(function () {
-    if (button) {
-      button.textContent = label;
-      delete button.dataset.busy;
-    }
-    syncCompareModelReload(side);
+    return error.message || "Semantic models could not be loaded.";
   });
 }
 
@@ -891,23 +875,11 @@ export function initCompareEvents() {
         loadCompareDatasets(side);
       });
     }
-    var modelReload = $("#" + prefix + "ModelReload");
-    if (modelReload) {
-      modelReload.addEventListener("click", function () {
-        refreshCompareModels(side, modelReload);
-      });
-    }
-    syncCompareModelReload(side);
-  });
-  ["source", "target"].forEach(function (side) {
-    var prefix = sidePrefix(side);
-    ["WorkspaceReload", "DesktopReload"].forEach(function (suffix) {
-      var button = $("#" + prefix + suffix);
-      if (!button) return;
-      button.addEventListener("click", function () {
-        refreshCompareState(button);
-      });
-    });
+    registerComboLoader(prefix + "Workspace", refreshCompareWorkspaces, { staleMs: 60000 });
+    registerComboLoader(prefix + "Desktop", refreshCompareDesktops, { staleMs: 15000 });
+    registerComboLoader(prefix + "Model", function () {
+      return loadCompareDatasets(side, getSelectValue(prefix + "Model"));
+    }, { staleMs: 60000 });
   });
   $("#runCompare").addEventListener("click", runCompare);
   $("#cmpFromEmpty").addEventListener("click", runCompare);
@@ -938,8 +910,6 @@ export function initCompareEvents() {
     setCompareType("target", sourceType);
     loadCompareDatasets("source");
     loadCompareDatasets("target");
-    syncCompareModelReload("source");
-    syncCompareModelReload("target");
     toast("Source and target swapped");
   });
   $("#cmpSearch").addEventListener("input", function () {

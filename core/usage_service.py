@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 from uuid import uuid4
 
@@ -36,6 +38,8 @@ from .model import (
     LiveModel,
     read_model_metadata,
 )
+from .pbix import validate_desktop_report
+from .report_usage import scan_definition
 from .usage_store import (
     close_quietly,
     connect_memory,
@@ -61,14 +65,13 @@ from .analysis_scan import (  # noqa: F401 - re-export pemakai lama
     FORMAT_RDL,
     INACCESSIBLE_RETRY_HOURS,
     INACCESSIBLE_STATUSES,
-    APP_REPORT_PREFIX,
-    APP_ZERO_WIDTH,
     PERSONAL_WORKSPACE_TYPES,
     SUPPORTED_FORMATS,
     ReportEntry,
     ReportDiscovery,
     ScanCounters,
     discover_reports,
+    load_local_pbix_definition,
     normalize_report_format,
     scan_reports,
     DefinitionLoader,
@@ -566,6 +569,353 @@ def analyze_dataset(
     return result
 
 
+def _local_report_usage_matches_model(usage: Any, stats: ModelStats) -> bool:
+    """True bila minimal satu field report ditemukan di model Desktop aktif."""
+    columns = {
+        (item.table.casefold(), item.column.casefold())
+        for item in stats.columns
+    }
+    measures = {
+        (item.table.casefold(), item.measure.casefold())
+        for item in stats.measures
+    }
+    checked = 0
+    matched = 0
+    for record in getattr(usage, "records", []) or []:
+        if getattr(record, "is_report_measure", False):
+            continue
+        table = str(getattr(record, "table", "") or "").strip()
+        field = str(getattr(record, "field", "") or "").strip()
+        if not table or not field:
+            continue
+        checked += 1
+        key = (table.casefold(), field.casefold())
+        if key in columns or key in measures:
+            matched += 1
+    return checked == 0 or matched > 0
+
+
+def _local_mtime(path: Path) -> str:
+    try:
+        return datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(
+            timespec="seconds"
+        )
+    except OSError:
+        return ""
+
+
+def analyze_desktop(
+    *,
+    port: int,
+    catalog: str,
+    dataset_id: str,
+    dataset_name: str,
+    report_path: Path | None = None,
+    include_reports: bool = True,
+    expected_file_name: str = "",
+    session: Any = None,
+    log: Log = _silent,
+    progress: Progress | None = None,
+    should_stop: Callable[[], bool] | None = None,
+    client_factory: Callable[[], Any] | None = None,
+    definition_loader: Callable[[ReportEntry], ReportDefinition] | None = None,
+) -> AnalysisResult:
+    """Analisa semantic model dari instance Power BI Desktop lokal (read-only).
+
+    Model dibaca lewat XMLA lokal ``localhost:<port>`` tanpa token. Bila
+    ``include_reports`` aktif, satu file ``.pbix`` yang sedang dibuka dipakai
+    sebagai definisi report (bukan Fabric downstream).
+    """
+    started_at = utc_now()
+    port = int(port)
+    catalog = str(catalog or "").strip()
+    name = str(dataset_name or "").strip() or catalog
+    log(f"Power BI Desktop: localhost:{port}")
+    log(f"Semantic model: {name}")
+    log(f"Catalog: {catalog}")
+    log("XMLA: connecting to the Desktop semantic model.")
+    if client_factory is not None:
+        client = client_factory()
+    else:
+        try:
+            client = open_client(port=port, catalog=catalog, interactive=False)
+        except XmlaError as exc:
+            raise ExtractionError(
+                f"Cannot connect to Power BI Desktop at localhost:{port}: {exc}\n"
+                "Open the .pbix file in Power BI Desktop, refresh the instance "
+                "list, and try again."
+            ) from exc
+
+    dependencies: list[dict[str, Any]] = []
+    try:
+        model = LiveModel(client)
+        stats = read_model_stats(client, model=model, log=log)
+        metadata = read_model_metadata(model)
+        try:
+            dependencies = client.query("DISCOVER_CALC_DEPENDENCY")
+        except XmlaError as exc:
+            log(f"Dependency DMV is not available: {exc}")
+    finally:
+        client.close()
+
+    if not stats.columns:
+        raise ExtractionError(
+            f"Semantic model '{name}' on Power BI Desktop localhost:{port} "
+            "returned no columns. Open the .pbix file in Power BI Desktop and "
+            "try again."
+        )
+
+    log(
+        f"XMLA: model metadata loaded ({len(stats.columns)} columns, "
+        f"{len(stats.measures)} measures)."
+    )
+    references = model_references(model)
+    measure_refs = measure_references(model)
+    log(
+        f"Model columns: {len(stats.columns)}; measures: {len(stats.measures)}; "
+        f"model references: "
+        f"{sum(len(items) for items in references.values())} + "
+        f"{sum(len(items) for items in measure_refs.values())} measure."
+    )
+    relationships = list(metadata.get("relationships") or [])
+    dependency_counts = relationship_dependency_counts(dependencies)
+    for relationship in relationships:
+        key_name = str(relationship.get("name") or "")
+        relationship["dependent_count"] = dependency_counts.get(key_name, 0)
+    m_rows = m_query_rows(
+        metadata.get("partitions") or [], metadata.get("expressions") or []
+    )
+    log(
+        f"Model relationships: {len(relationships)}; relationship dependencies: "
+        f"{sum(dependency_counts.values())}; M queries/parameters: {len(m_rows)}."
+    )
+
+    report_file: Path | None = None
+    definition_cache: dict[str, ReportDefinition] = {}
+    if include_reports:
+        if report_path is None:
+            raise ExtractionError(
+                "Include report usage needs the .pbix file that is open in "
+                "Power BI Desktop. Choose the file or turn off Include report usage."
+            )
+        report_file, info = validate_desktop_report(
+            report_path, expected_name=expected_file_name
+        )
+        log(f"Report: {report_file}")
+
+        def local_loader(entry: ReportEntry) -> ReportDefinition:
+            if "definition" not in definition_cache:
+                if definition_loader is not None:
+                    definition_cache["definition"] = definition_loader(entry)
+                else:
+                    definition_cache["definition"] = load_local_pbix_definition(
+                        report_file
+                    )
+            return definition_cache["definition"]
+
+        entry = ReportEntry(
+            report_id="local",
+            name=report_file.stem,
+            workspace_id="",
+            report_format=info.report_format or "",
+            modified_at=_local_mtime(report_file),
+            source="local",
+            workspace_name="Power BI Desktop",
+        )
+        preview_usage = scan_definition(
+            local_loader(entry),
+            table_names=[table.table for table in stats.tables],
+            log=log,
+        )
+        if not _local_report_usage_matches_model(preview_usage, stats):
+            raise ExtractionError(
+                f"The selected .pbix '{report_file.name}' does not match the "
+                f"open Power BI Desktop model '{name}': none of the report "
+                "fields were found in the model. Choose the .pbix that is open "
+                "in Power BI Desktop, or turn off Include report usage to "
+                "analyze the model only."
+            )
+        entries = [entry]
+        method = "local"
+        notes: list[str] = []
+        discovery_complete = True
+    else:
+        entries = []
+        method = "local"
+        notes = [
+            "Reports are not included: the analysis uses only model metadata, "
+            "so columns/measures without model references are 'Needs review'."
+        ]
+        discovery_complete = False
+        log(notes[0])
+
+    conn = session if session is not None else connect_memory()
+    owns_connection = session is None
+    source_label = f"Power BI Desktop localhost:{port}"
+    source_file = f"File: {report_file}" if report_file is not None else ""
+    try:
+        initialize(conn)
+        save_columns(conn, dataset_id, stats.columns)
+        save_measures(
+            conn,
+            dataset_id,
+            stats.measures,
+            {
+                key: [
+                    {
+                        "kind": reference.kind,
+                        "object": reference.object,
+                        "detail": reference.detail,
+                        "blocking": reference.blocking,
+                        "source_table": reference.source_table,
+                        "source_measure": reference.source_measure,
+                        "depth": reference.depth,
+                    }
+                    for reference in items
+                ]
+                for key, items in measure_refs.items()
+            },
+        )
+        save_model_refs(
+            conn,
+            dataset_id,
+            [
+                {
+                    "table": table,
+                    "column": column,
+                    "kind": reference.kind,
+                    "object": reference.object,
+                    "detail": reference.detail,
+                    "blocking": reference.blocking,
+                    "depth": reference.depth,
+                }
+                for (table, column), items in references.items()
+                for reference in items
+            ],
+        )
+        save_m_queries(conn, dataset_id, m_rows)
+        if include_reports:
+            counters = scan_reports(
+                conn,
+                entries,
+                dataset_id=dataset_id,
+                table_names=[table.table for table in stats.tables],
+                refresh=True,
+                max_reports=None,
+                definition_loader=local_loader,
+                scan_workers=1,
+                log=log,
+                progress=progress,
+                should_stop=should_stop,
+            )
+            if counters.scanned:
+                log(
+                    f"Scan report: {counters.scanned} local definition "
+                    f"{counters.scan_ms / 1000:.1f} s."
+                )
+            usage_rows = field_usage(conn, dataset_id)
+            report_rows = stored_reports(conn, dataset_id)
+            page_rows = stored_report_pages(conn, dataset_id)
+            unresolved_rows = stored_unresolved(conn, dataset_id)
+            local_measure_rows = report_measures(conn, dataset_id)
+            coverage_complete = counters.complete and discovery_complete
+            coverage = coverage_text(counters)
+        else:
+            counters = ScanCounters()
+            usage_rows = []
+            report_rows = []
+            page_rows = {}
+            unresolved_rows = []
+            local_measure_rows = []
+            coverage_complete = False
+            coverage = COVERAGE_MODEL_ONLY
+        result = build_analysis(
+            stats=stats,
+            usage_rows=usage_rows,
+            model_refs=references,
+            reports=report_rows,
+            dataset_id=dataset_id,
+            dataset_name=name,
+            workspace_id="",
+            workspace_name="Power BI Desktop",
+            method=method,
+            report_total=counters.total,
+            report_scanned=counters.scanned,
+            report_skipped=counters.skipped,
+            report_failed=counters.failed,
+            coverage_complete=coverage_complete,
+            coverage=coverage,
+            report_personal=counters.personal,
+            report_inaccessible=counters.inaccessible,
+            report_app=counters.app,
+            unresolved=unresolved_rows,
+            measure_refs=measure_refs,
+            messages=list(notes),
+            relationships=relationships,
+            m_queries=m_rows,
+            roles=list(metadata.get("roles") or []),
+            table_dependencies=dependencies,
+            report_pages=page_rows,
+            report_measures=local_measure_rows,
+            hierarchies=list(metadata.get("hierarchies") or []),
+            reports_included=include_reports,
+            source_label=source_label,
+            source_file=source_file,
+            local_port=port,
+            local_catalog=catalog,
+        )
+        save_hierarchies(conn, dataset_id, result.hierarchies)
+        save_run(
+            conn,
+            {
+                "scan_id": uuid4().hex,
+                "dataset_id": dataset_id,
+                "workspace_id": "",
+                "dataset_name": name,
+                "started_at": started_at,
+                "finished_at": utc_now(),
+                "status": "cancelled" if counters.cancelled else "Succeeded",
+                "message": "; ".join(result.messages)[:500],
+                "report_total": counters.total,
+                "report_scanned": counters.scanned,
+                "report_skipped": counters.skipped,
+                "report_failed": counters.failed,
+                "report_unsupported": counters.unsupported,
+                "report_personal": counters.personal,
+                "report_inaccessible": counters.inaccessible,
+                "report_app": counters.app,
+                "coverage_complete": 1 if coverage_complete else 0,
+                "model_json": model_snapshot(
+                    stats,
+                    "Power BI Desktop",
+                    relationships,
+                    roles=list(metadata.get("roles") or []),
+                    table_dependencies=dependencies,
+                    method=method,
+                    source_label=source_label,
+                    source_file=source_file,
+                    local_port=port,
+                    local_catalog=catalog,
+                ),
+                "column_count": len(result.columns),
+                "unused_count": len(result.unused),
+                "measure_count": len(result.measures),
+                "unused_measure_count": len(result.unused_measures),
+                "unused_bytes": result.unused_bytes,
+                "dataset_bytes": result.dataset_bytes,
+                "coverage": coverage,
+                "fetch_ms": counters.fetch_ms,
+                "scan_ms": counters.scan_ms,
+                "scan_workers": counters.workers,
+            },
+        )
+    finally:
+        if owns_connection:
+            close_quietly(conn)
+    log(coverage)
+    return result
+
+
 def model_snapshot(
     stats: ModelStats,
     workspace_name: str = "",
@@ -573,6 +923,11 @@ def model_snapshot(
     *,
     roles: Iterable[dict[str, Any]] | None = None,
     table_dependencies: Iterable[Mapping[str, Any]] | None = None,
+    method: str = "",
+    source_label: str = "",
+    source_file: str = "",
+    local_port: int = 0,
+    local_catalog: str = "",
 ) -> str:
     """JSON ringkas metadata model untuk memulihkan snapshot tanpa XMLA."""
     payload = {
@@ -621,6 +976,16 @@ def model_snapshot(
             for item in stats.functions
         ],
     }
+    if method:
+        payload["method"] = method
+    if source_label:
+        payload["source_label"] = source_label
+    if source_file:
+        payload["source_file"] = source_file
+    if local_port:
+        payload["local_port"] = int(local_port)
+    if local_catalog:
+        payload["local_catalog"] = local_catalog
     return json.dumps(payload, ensure_ascii=False)
 
 

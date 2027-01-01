@@ -272,6 +272,7 @@ html.sidebar-collapsed .nav-toggle .od-icon{ transform:rotate(180deg); }
 .form-row + .form-row{ margin-top:12px; }
 .form-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .form-grid--source{ grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); }
+.form-grid--source.is-single{ grid-template-columns:minmax(0,1fr); }
 .row-inline{ display:flex; align-items:center; gap:8px; min-width:0; }
 .row-inline .input{ flex:1 1 auto; }
 .row-inline .select{ flex:1 1 auto; min-width:0; }
@@ -1924,3 +1925,7 @@ table.data.src-table tr.src-empty-row td{ padding:0; border-bottom:0; white-spac
   font-weight: 700; letter-spacing: .04em; text-anchor: middle;
 }
 .lineage-app-chip{ height:20px; padding:0 7px; font-size:10px; font-weight:700; }
+
+.combo-popup-foot[hidden]{ display:none !important; }
+.combo-button[aria-busy="true"]{ opacity:.72; }
+.combo-popup.is-loading .combo-empty{ color:var(--text-2); }

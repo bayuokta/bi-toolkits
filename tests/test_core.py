@@ -899,6 +899,50 @@ class DesktopInstanceSelectionTests(unittest.TestCase):
         with patch.object(xmla_client.sys, "platform", "linux"):
             self.assertEqual(xmla_client.desktop_file_name(51249), "")
 
+    def test_desktop_process_info_extracts_file_path(self) -> None:
+        from core import xmla_client
+
+        fake = subprocess.CompletedProcess(
+            args="powershell",
+            returncode=0,
+            stdout=(
+                "TITLE=Sales - Power BI Desktop\r\n"
+                'CMD="C:\\Program Files\\Power BI Desktop\\bin\\PBIDesktop.exe" '
+                '"C:\\Reports\\Sales.pbix"\r\n'
+            ),
+            stderr="",
+        )
+        with patch.object(xmla_client.subprocess, "run", return_value=fake):
+            self.assertEqual(xmla_client.desktop_file_name(51249), "Sales")
+            self.assertEqual(
+                xmla_client.desktop_file_path(51249),
+                r"C:\Reports\Sales.pbix",
+            )
+
+    def test_validate_desktop_report_accepts_local_model(self) -> None:
+        from core.pbix import validate_desktop_report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "Report Uji.pbix"
+            make_pbix(path, datamodel=True)
+            resolved, info = validate_desktop_report(path, expected_name="Report Uji")
+            self.assertEqual(resolved, path.resolve())
+            self.assertTrue(info.has_local_model)
+            self.assertTrue(info.has_report)
+            with self.assertRaises(Exception) as ctx:
+                validate_desktop_report(path, expected_name="Other Report")
+            self.assertIn("does not match", str(ctx.exception))
+
+    def test_validate_desktop_report_rejects_live_connection(self) -> None:
+        from core.pbix import validate_desktop_report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "Live.pbix"
+            make_pbix(path, live=True)
+            with self.assertRaises(Exception) as ctx:
+                validate_desktop_report(path)
+            self.assertIn("live connection", str(ctx.exception).lower())
+
     def test_workspace_roots_cover_classic_and_store(self) -> None:
         from core import xmla_client
 

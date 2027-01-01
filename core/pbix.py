@@ -162,6 +162,43 @@ def detect_pbix_source(pbix_path: Path) -> PbixSourceInfo:
     )
 
 
+def _report_stem(value: str) -> str:
+    name = Path(str(value or "")).stem.strip()
+    return name.casefold()
+
+
+def validate_desktop_report(
+    pbix_path: str | Path, *, expected_name: str = ""
+) -> tuple[Path, PbixSourceInfo]:
+    """Validasi .pbix untuk analisa Desktop (model lokal + nama window cocok).
+
+    ``expected_name`` berasal dari judul jendela PBIDesktop (tanpa suffix
+    ``- Power BI Desktop``). Path penuh yang dideteksi dari command line tetap
+    melewati pemeriksaan isi .pbix agar thin report/live connection ditolak.
+    """
+    path = _validate_pbix_path(Path(pbix_path).expanduser().resolve())
+    info = detect_pbix_source(path)
+    if not info.has_local_model:
+        raise ExtractionError(
+            f"The selected .pbix is a live connection (thin report) with no local model: {path}. "
+            "Analyze its dataset from the Service tab instead."
+        )
+    if not info.has_report:
+        raise ExtractionError(
+            f"The selected .pbix does not contain a readable report definition: {path}. "
+            "Use a .pbix with Report/definition (PBIR) or Report/Layout."
+        )
+    expected = _report_stem(expected_name)
+    actual = _report_stem(path.name)
+    if expected and actual and expected != actual:
+        raise ExtractionError(
+            f"The selected .pbix '{path.name}' does not match the open Power BI Desktop "
+            f"window '{Path(str(expected_name)).name}'. Choose the .pbix that is open in "
+            "Power BI Desktop, or turn off Include report usage to analyze the model only."
+        )
+    return path, info
+
+
 def extract_pbix_definition(pbix_path: Path, target_root: Path) -> Path:
     """Ekstrak Report/definition/** atau normalisasi Report/Layout legacy.
 

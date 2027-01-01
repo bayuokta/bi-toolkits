@@ -2,7 +2,6 @@
  * tabel, raw metadata, preview nilai, info report/halaman/bookmark/visual,
  * relationship, TMSL model, dan akses menu helper. */
 
-import { getSelectValue } from "../core/combo.js";
 import { $, $$, escapeHtml } from "../core/dom.js";
 import { fmtInt, localDateTime } from "../core/format.js";
 import { highlightCode } from "../core/highlight.js";
@@ -19,6 +18,7 @@ import {
   UNSUPPORTED_LABELS,
   USAGE_FLAG_LABELS,
   analysisApplyTabTools,
+  analysisDatasetId,
   analysisFindItem,
   analysisFindReport,
   analysisFmtBytes,
@@ -155,7 +155,7 @@ import {
     );
   }
   export function analysisReportDefinition(target, scope, title) {
-    var datasetId = getSelectValue("modelSelect");
+    var datasetId = analysisDatasetId();
     if (!datasetId) {
       toast("Run the analysis first");
       return;
@@ -458,7 +458,7 @@ import {
     analysisOpenModelTmsl();
   }
   export function analysisOpenModelTmsl() {
-    var datasetId = getSelectValue("modelSelect");
+    var datasetId = analysisDatasetId();
     if (!datasetId) {
       toast("Run the analysis first");
       return;
@@ -641,7 +641,7 @@ import {
   }
   export function analysisRunPreview() {
     var target = state.analysisRawTarget;
-    var datasetId = getSelectValue("modelSelect");
+    var datasetId = analysisDatasetId();
     if (!target || !datasetId) return;
     $("#analysisRawStatus").textContent = "Loading preview…";
     startJob({
@@ -698,7 +698,7 @@ import {
     $("#analysisRawQuery").textContent = payload.query || "";
   }
   export function analysisOpenItemDetails(target, tab, category) {
-    var datasetId = getSelectValue("modelSelect");
+    var datasetId = analysisDatasetId();
     var dialog = $("#analysisItemDialog");
     if (!datasetId || !dialog) return;
     state.analysisItemTarget = {
@@ -764,7 +764,7 @@ import {
       pane.innerHTML = '<p class="helper">' +
         escapeHtml(state.analysisItemRawError) + "</p>" +
         '<p><button class="btn btn-sm" type="button" data-item-raw-retry>' +
-        escapeHtml("Reload") + "</button></p>";
+        escapeHtml("Refresh metadata") + "</button></p>";
     } else if (state.analysisItemRaw) {
       pane.innerHTML = '<pre class="detail-code">' +
         highlightCode(analysisPrettyJson(state.analysisItemRaw), "json") + "</pre>";
@@ -1046,7 +1046,7 @@ import {
     copyTextValue(analysisPrettyJson(state.analysisItem));
   }
   export function analysisFetchRawMetadata(target, onDone, onError) {
-    var datasetId = getSelectValue("modelSelect");
+    var datasetId = analysisDatasetId();
     if (!datasetId) return;
     startJob({
       kind: "analysis-raw-metadata",

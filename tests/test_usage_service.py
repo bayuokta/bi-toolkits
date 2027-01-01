@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -37,6 +38,7 @@ from core.usage_service import (
     ReportEntry,
     ScanCounters,
     analyze_dataset,
+    analyze_desktop,
     build_analysis,
     build_function_analyses,
     build_hierarchy_analyses,
@@ -59,6 +61,7 @@ from core.usage_store import (
     connect_memory,
     field_usage,
     initialize,
+    report_cache,
     reports as stored_reports,
     save_columns,
     save_m_queries,
@@ -318,6 +321,108 @@ class DiscoverReportsTests(unittest.TestCase):
         self.assertNotIn("m1", by_id)
         self.assertNotIn("r-unrelated", by_id)
 
+    def test_fabric_downstream_marks_app_duplicate_from_member_rest(self) -> None:
+        principal = ServicePrincipal.from_values("t", "c", "s")
+        app_id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        normal_id = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+        payload = {
+            "items": [
+                {"id": normal_id, "displayName": "Monitoring Part Sales to AHASS",
+                 "type": "Report", "workspaceId": self.WS},
+                {"id": app_id, "displayName": "Monitoring Part Sales to AHASS",
+                 "type": "Report", "workspaceId": self.WS},
+            ],
+            "relations": [
+                {"itemId": normal_id, "dependentOnItemId": self.DATASET},
+                {"itemId": app_id, "dependentOnItemId": self.DATASET},
+            ],
+            "workspaces": [{"id": self.WS, "displayName": "Workspace A"}],
+        }
+        calls = []
+
+        def reports_fetcher(workspace_id):
+            calls.append(workspace_id)
+            return [
+                {"id": normal_id, "name": "Monitoring Part Sales to AHASS"},
+                {"id": app_id, "name": "[App] Monitoring Part Sales to AHASS"},
+            ]
+
+        discovery = discover_reports(
+            principal,
+            dataset_id=self.DATASET,
+            workspace_id=self.WS,
+            relations_fetcher=lambda _ws, _ds: payload,
+            reports_fetcher=reports_fetcher,
+        )
+        by_id = {entry.report_id: entry for entry in discovery.entries}
+        self.assertTrue(by_id[app_id].is_app)
+        self.assertTrue(by_id[app_id].app)
+        self.assertFalse(by_id[normal_id].is_app)
+        self.assertEqual(calls, [self.WS])
+        self.assertTrue(discovery.complete)
+
+    def test_fabric_downstream_marks_app_absent_from_member_rest(self) -> None:
+        principal = ServicePrincipal.from_values("t", "c", "s")
+        app_id = "dddddddd-dddd-dddd-dddd-dddddddddddd"
+        normal_id = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+        payload = {
+            "items": [
+                {"id": normal_id, "displayName": "Monitoring Sales In MD",
+                 "type": "Report", "workspaceId": self.WS},
+                {"id": app_id, "displayName": "Monitoring Sales In MD",
+                 "type": "Report", "workspaceId": self.WS},
+            ],
+            "relations": [
+                {"itemId": normal_id, "dependentOnItemId": self.DATASET},
+                {"itemId": app_id, "dependentOnItemId": self.DATASET},
+            ],
+            "workspaces": [{"id": self.WS, "displayName": "Workspace A"}],
+        }
+        discovery = discover_reports(
+            principal,
+            dataset_id=self.DATASET,
+            workspace_id=self.WS,
+            relations_fetcher=lambda _ws, _ds: payload,
+            reports_fetcher=lambda _ws: [
+                {"id": normal_id, "name": "Monitoring Sales In MD"}
+            ],
+        )
+        by_id = {entry.report_id: entry for entry in discovery.entries}
+        self.assertTrue(by_id[app_id].is_app)
+        self.assertFalse(by_id[normal_id].is_app)
+
+    def test_fabric_downstream_marks_app_flag_without_member_lookup(self) -> None:
+        principal = ServicePrincipal.from_values("t", "c", "s")
+        app_id = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+        normal_id = "abababab-abab-abab-abab-abababababab"
+        payload = {
+            "items": [
+                {"id": normal_id, "displayName": "Sales report",
+                 "type": "Report", "workspaceId": self.WS},
+                {"id": app_id, "displayName": "Sales report",
+                 "type": "Report", "workspaceId": self.WS, "isApp": True},
+            ],
+            "relations": [
+                {"itemId": normal_id, "dependentOnItemId": self.DATASET},
+                {"itemId": app_id, "dependentOnItemId": self.DATASET},
+            ],
+            "workspaces": [{"id": self.WS, "displayName": "Workspace A"}],
+        }
+
+        def unexpected(_workspace_id):
+            raise AssertionError("member REST lookup should be skipped")
+
+        discovery = discover_reports(
+            principal,
+            dataset_id=self.DATASET,
+            workspace_id=self.WS,
+            relations_fetcher=lambda _ws, _ds: payload,
+            reports_fetcher=unexpected,
+        )
+        by_id = {entry.report_id: entry for entry in discovery.entries}
+        self.assertTrue(by_id[app_id].is_app)
+        self.assertFalse(by_id[normal_id].is_app)
+
     def test_fabric_downstream_can_limit_to_model_workspace(self) -> None:
         principal = ServicePrincipal.from_values("t", "c", "s")
         discovery = discover_reports(
@@ -442,6 +547,23 @@ class ScanReportsTests(unittest.TestCase):
         self.assertEqual(counters.scanned, 1)
         self.assertEqual(counters.personal, 0)
         self.assertEqual(stored_reports(self.conn, "ds")[0]["workspace_name"], "PersonalWorkspace User")
+
+    def test_app_flag_without_prefix_is_skipped(self) -> None:
+        entries = [
+            ReportEntry(
+                report_id="r-app-flag",
+                name="Sales report",
+                workspace_id="ws",
+                report_format="PBIR",
+                app=True,
+            )
+        ]
+        calls = []
+        counters = self.scan(entries=entries, loader=lambda e: calls.append(e.report_id))
+        self.assertEqual(calls, [])
+        self.assertEqual(counters.app, 1)
+        self.assertEqual(counters.total, 1)
+        self.assertEqual(report_cache(self.conn, "ds")["r-app-flag"]["status"], "app")
 
     def test_app_report_is_skipped(self) -> None:
         calls: list[str] = []
@@ -2193,6 +2315,159 @@ class AnalyzeDatasetSessionTests(unittest.TestCase):
         self.assertEqual(result.method, "fabric-downstream")
         self.assertEqual(result.columns[0].status, STATUS_UNKNOWN)
         self.assertEqual(result.reports, [])
+
+
+class AnalyzeDesktopTests(unittest.TestCase):
+    class Client:
+        def query(self, _name: str) -> list[dict]:
+            return []
+
+        def close(self) -> None:
+            pass
+
+    def _write_pbix(self, folder: Path, *, prop: str = "Customer") -> Path:
+        path = folder / "Sales.pbix"
+        report = definition(prop=prop)
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("DataModel", b"stub")
+            archive.writestr("Report/definition/report.json", "{}")
+            for part in report.parts:
+                archive.writestr("Report/" + part.path, part.payload)
+        return path
+
+    def _run(
+        self,
+        path: Path | None,
+        *,
+        include_reports: bool = True,
+        model_stats: ModelStats | None = None,
+        expected_name: str = "Sales",
+    ) -> tuple[AnalysisResult, sqlite3.Connection]:
+        session = connect_memory()
+        self.addCleanup(lambda: close_quietly(session))
+        with patch("core.usage_service.open_client", return_value=self.Client()) as opened, patch(
+            "core.usage_service.LiveModel", return_value=object()
+        ), patch(
+            "core.usage_service.read_model_stats", return_value=model_stats or stats()
+        ), patch("core.usage_service.read_model_metadata", return_value={}), patch(
+            "core.usage_service.model_references", return_value={}
+        ), patch("core.usage_service.measure_references", return_value={}):
+            result = analyze_desktop(
+                port=51234,
+                catalog="catalog-guid",
+                dataset_id="local-test",
+                dataset_name="Sales",
+                report_path=path,
+                include_reports=include_reports,
+                expected_file_name=expected_name,
+                session=session,
+            )
+        opened.assert_called_once()
+        kwargs = opened.call_args.kwargs
+        self.assertEqual(kwargs["port"], 51234)
+        self.assertEqual(kwargs["catalog"], "catalog-guid")
+        self.assertNotIn("tokens", kwargs)
+        return result, session
+
+    def test_local_report_analysis_and_snapshot_round_trip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write_pbix(Path(tmp))
+            result, session = self._run(path)
+            restored = snapshot_from_connection(session, "local-test")
+
+        self.assertEqual(result.method, "local")
+        self.assertTrue(result.reports_included)
+        self.assertEqual(result.report_scanned, 1)
+        self.assertEqual(result.workspace_name, "Power BI Desktop")
+        self.assertEqual(result.source_file, f"File: {path.resolve()}")
+        self.assertEqual(result.local_port, 51234)
+        self.assertEqual(result.local_catalog, "catalog-guid")
+        self.assertEqual(result.reports[0]["report_id"], "local")
+        self.assertEqual(result.reports[0]["status"], "ok")
+        customer = next(
+            item for item in result.columns if item.column.column == "Customer"
+        )
+        self.assertEqual(customer.status, STATUS_USED)
+        self.assertIsNotNone(restored)
+        self.assertEqual(restored.method, "local")
+        self.assertEqual(restored.source_file, f"File: {path.resolve()}")
+        self.assertEqual(restored.local_port, 51234)
+        self.assertEqual(restored.local_catalog, "catalog-guid")
+        self.assertTrue(restored.reports_included)
+        self.assertEqual(restored.reports[0]["report_id"], "local")
+
+    def test_local_legacy_pbix_report_is_scanned(self) -> None:
+        from tests.test_legacy_report import legacy_report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "Sales.pbix"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("DataModel", b"stub")
+                archive.writestr(
+                    "Report/Layout",
+                    json.dumps(legacy_report()).encode("utf-16-le"),
+                )
+            result, _session = self._run(path)
+        self.assertEqual(result.method, "local")
+        self.assertEqual(result.reports[0]["status"], "ok")
+        self.assertEqual(result.reports[0]["report_format"], "PBIR-Legacy")
+        customer = next(
+            item for item in result.columns if item.column.column == "Customer"
+        )
+        self.assertEqual(customer.status, STATUS_USED)
+
+    def test_local_model_only_keeps_partial_coverage(self) -> None:
+        result, session = self._run(None, include_reports=False)
+        restored = snapshot_from_connection(session, "local-test")
+        self.assertEqual(result.method, "local")
+        self.assertFalse(result.reports_included)
+        self.assertFalse(result.coverage_complete)
+        self.assertEqual(result.columns[0].status, STATUS_UNKNOWN)
+        self.assertEqual(result.reports, [])
+        self.assertEqual(restored.local_port, 51234)
+        self.assertFalse(restored.reports_included)
+
+    def test_local_report_mismatch_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write_pbix(Path(tmp))
+            other = ModelStats(
+                model_name="Other",
+                compatibility_level=1600,
+                last_update="",
+                columns=[
+                    ColumnStat(
+                        table="Other",
+                        column="Other Column",
+                        column_id=1,
+                        column_type="Data",
+                        data_type="Text",
+                        format_string="",
+                        display_folder="",
+                        is_hidden=False,
+                        is_calculated=False,
+                        sort_by_column="",
+                        expression="",
+                        size_data_bytes=100,
+                        size_hierarchy_bytes=0,
+                        rows=10,
+                    )
+                ],
+                tables=[TableStat("Other", 1, 10, 100, 0)],
+                segment_bytes=100,
+                artifact_bytes=0,
+                measures=[],
+            )
+            with self.assertRaises(ExtractionError) as ctx:
+                self._run(path, model_stats=other)
+        self.assertIn("does not match", str(ctx.exception))
+        self.assertIn("Include report usage", str(ctx.exception))
+
+    def test_local_report_filename_mismatch_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._write_pbix(Path(tmp))
+            with self.assertRaises(ExtractionError) as ctx:
+                self._run(path, expected_name="Different")
+        self.assertIn("does not match", str(ctx.exception))
 
 
 class SnapshotTests(unittest.TestCase):
