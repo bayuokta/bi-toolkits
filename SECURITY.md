@@ -8,7 +8,7 @@
 
 | Version | Supported |
 |---|---|
-| 0.15.x (latest release) | Yes |
+| 0.16.x (latest release) | Yes |
 | Older releases | No — upgrade to the latest release first |
 
 Security fixes are shipped in the next patch or minor release. Only the latest
@@ -35,8 +35,8 @@ screenshots.
 ## What to include
 
 1. Affected version (`core/version.py` or the release tag).
-2. Affected component: web server, CLI, sync program, screenshot capture, or
-   analysis.
+2. Affected component: web server, CLI, Desktop analysis, screenshot
+   capture, lineage, or analysis.
 3. Steps to reproduce, with the smallest input that shows the problem.
 4. Observed impact and what an attacker could reach.
 5. Optional: a suggested fix or patch.
@@ -56,12 +56,13 @@ Credit is given in the advisory unless you ask to stay anonymous.
 
 **In scope**
 
-- Code in this repository: `core/`, `server/`, `cli/`, `sync/`, `web/`.
+- Code in this repository: `core/`, `server/`, `cli/`, `web/`.
 - The local web server: session token handling, `Host`/`Origin` validation,
   path handling, and file endpoints.
 - Credential and token handling, including the persistent token cache.
 - Screenshot capture and embed token handling.
-- Snapshot download, upload, and local caching.
+- Live Power BI member REST / Fabric REST access, workspace caches in memory,
+  and item lineage.
 - Restore and partition refresh paths that write to Power BI.
 
 **Out of scope**
@@ -93,6 +94,7 @@ terms of any Microsoft service you use while testing.
 
 - [`docs/SECURITY_AND_COMPLIANCE.md`](docs/SECURITY_AND_COMPLIANCE.md) — what the
   application reads, writes, and stores; authorization per feature; open risks.
-- [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — third-party components and
+- [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) - third-party components and
   their licenses.
-- [`LICENSE`](LICENSE) — license for this repository.
+- [`LICENSE`](LICENSE) - Apache License 2.0 for this repository.
+- [`NOTICE`](NOTICE) - copyright and third-party notice for this repository.

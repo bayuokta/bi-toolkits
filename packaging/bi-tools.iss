@@ -40,6 +40,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=Output
 OutputBaseFilename=BITools-Setup-{#MyAppVersion}
 SetupIconFile=bi-tools.ico
+LicenseFile=..\LICENSE
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
 SolidCompression=yes

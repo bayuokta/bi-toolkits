@@ -5,10 +5,12 @@ bersama BI Tools, beserta lisensi yang berlaku. Teks lisensi lengkap ada di
 bagian akhir berkas ini.
 
 Berkas ini tidak mengubah lisensi komponen pihak ketiga dan tidak memberikan
-hak tambahan atas komponen tersebut. Lisensi kode repositori diatur di
-[`LICENSE`](LICENSE).
+hak tambahan atas komponen tersebut. Kode repositori BI Tools dilisensikan di
+bawah Apache License 2.0 ([`LICENSE`](LICENSE), [`NOTICE`](NOTICE)); komponen
+pihak ketiga yang tercantum di sini tetap memakai lisensinya masing-masing.
 
-Diperiksa: 17 Desember 2026, pada BI Tools 0.15.0.
+Daftar komponen disusun 17 Desember 2026 pada BI Tools 0.15.0; status lisensi
+kode proyek diperbarui 1 Januari 2027 menjadi Apache License 2.0.
 
 ---
 

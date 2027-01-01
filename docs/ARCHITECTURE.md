@@ -15,7 +15,7 @@ The application talks to:
 - **Power BI Member REST** for live workspace, dataset, report, dashboard, dataflow, and datasource metadata.
 - **Microsoft Fabric REST** for report/model definitions (`getDefinition`, `updateDefinition`, create) and item relations (`relations/upstream`, `relations/downstream`, `beta=true`).
 - **XMLA / ADOMD** for DMV queries (`DISCOVER_*`, `TMSCHEMA_*`) and DMV row counts.
-- **XMLA / TOM** in isolated child processes for partition inventory/refresh, Compare snapshots, and backup-related TOM serialization.
+- **XMLA / TOM** in isolated child processes for partition inventory/refresh, Compare snapshots, and TOM worker export/TMSL serialization (`cli\tom_worker.py`); Backup uses the Fabric API instead.
 - **Power BI Service web app via Playwright** for optional TSD screenshots (embed token + RLS).
 
 There is **no server-side deployment and no persistent database**.

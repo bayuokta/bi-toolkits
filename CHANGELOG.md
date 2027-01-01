@@ -10,6 +10,12 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 
 ## Belum dirilis
 
+### Fitur
+
+- **Sumber Desktop untuk Analisa semantic model**: memilih instance Power BI Desktop aktif (`localhost:<port>` tanpa token), path `.pbix` dideteksi otomatis dari command line PBIDesktop (fallback pemilih berkas tervalidasi), report usage dibaca dari `.pbix` tersimpan, Preview/raw metadata memakai koneksi lokal, dan Model details memakai TOM worker.
+- **Deteksi backing report Power BI App di Analisa**: `core/app_reports.py` dipakai bersama Lineage; nama duplikat di Fabric downstream dicocokkan dengan daftar report workspace lewat member REST. Backing report berstatus `app`, tampil sebagai tipe **Apps**, dan dihitung `App skipped`.
+- **Layout halaman Analisa**: tab Service/Desktop pindah ke panel head Source & options; checkbox report dalam satu baris horizontal; opsi laporan workspace lain hanya tampil di tab Service; field Report Desktop hanya muncul sebagai fallback bila path tidak terdeteksi.
+
 ### UX
 
 - Semua picker (Generate TSD, Model analysis, Compare, Partitions, Backup/Restore, dialog Table sources/Lineage) kini lazy-load saat dropdown/dialog dibuka, menampilkan loading/hint login/error di popup, mempertahankan pilihan yang masih ada, dan menyediakan **Refresh list** di footer popup combo. Tombol Reload di samping combo dihapus; tombol panel hasil memakai istilah spesifik (**Load inventory**, **Refresh lineage**, **Refresh metadata**, **Rebuild document**).
@@ -18,6 +24,16 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 
 - `README.md` ditulis ulang dalam Bahasa Inggris sebagai landing page produk yang ringkas (fitur, quick start, prasyarat, tautan dokumentasi).
 - Dokumentasi dipecah: `docs\ARCHITECTURE.md`, `docs\USER_GUIDE.md`, `docs\CLI_REFERENCE.md`, dan `docs\DEVELOPMENT.md`; `AGENTS.md` tetap menjadi aturan operasional agent dan menautkan arsitektur.
+- `docs/SECURITY_AND_COMPLIANCE.md` ditulis ulang untuk arsitektur live REST tanpa SQLite persisten: matriks akses per fitur, data yang dibaca/ditulis/disimpan, lisensi Apache-2.0, dan risk register terkini.
+- `AGENTS.md` dibersihkan dari aturan era program sync/Admin API/database persisten dan ditambah aturan lisensi; `web/ARCHITECTURE.md` dan `docs/ARCHITECTURE.md` diperbaiki (simbol/klaim usang dihapus).
+- `docs/USER_GUIDE.md` dan `README.md` diselaraskan dengan perilaku Analisa terbaru (deteksi backing App, tidak ada filter My Workspace terpisah).
+- `SECURITY.md` dan `docs/ARCHITECTURE_CHANGES.md` diperbarui mengikuti versi 0.16.x, cakupan fitur sekarang, dan status migrasi.
+
+### Lisensi
+
+- Kode repositori beralih dari proprietary ke **Apache License 2.0** (`LICENSE`); ditambahkan `NOTICE` dengan pemegang hak cipta Bayu Okta Krisdianto.
+- `THIRD_PARTY_NOTICES.md`, `README.md`, `SECURITY.md`, dan `docs/DEVELOPMENT.md` menjelaskan lisensi proyek dan lisensi pihak ketiga yang tidak berubah.
+- Paket distribusi menyalin `LICENSE`, `NOTICE`, dan `THIRD_PARTY_NOTICES.md` ke folder aplikasi; installer Inno Setup menampilkan halaman lisensi Apache-2.0.
 
 ### Perubahan arsitektur (breaking)
 

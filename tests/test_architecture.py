@@ -1449,5 +1449,21 @@ class DuplicationGuardTests(unittest.TestCase):
         self.assertNotIn("bookmarks[:PROBE_LIMIT]", text)
 
 
+class LicenseGuardTests(unittest.TestCase):
+    """Lisensi repo Apache-2.0 dan notice proyek tidak boleh hilang."""
+
+    def test_apache_license_and_notice_present(self) -> None:
+        license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        self.assertIn("Apache License", license_text)
+        self.assertIn("Version 2.0", license_text)
+        self.assertNotIn("Proprietary", license_text)
+        notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
+        self.assertIn("Bayu Okta Krisdianto", notice)
+        self.assertIn("Apache License, Version 2.0", notice)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Apache License 2.0", readme)
+        self.assertNotIn("Proprietary.", readme)
+
+
 if __name__ == "__main__":
     unittest.main()

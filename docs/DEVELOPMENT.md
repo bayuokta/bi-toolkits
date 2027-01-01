@@ -97,7 +97,7 @@ The Windows package uses PyInstaller **onedir** and ships two executables:
 - `BI Tools.exe` — console server that starts the local web UI.
 - `bi-tools-cli.exe` — CLI dispatcher.
 
-Required assets are copied next to the executable (`templates\`, `libs\`, `web\`, `rules\`), not into `_internal`, because `core\paths.py` resolves runtime assets from the application folder. `outputs\` and `data\` are created at runtime and must not be bundled.
+Required assets are copied next to the executable (`templates\`, `libs\`, `web\`, `rules\`), not into `_internal`, because `core\paths.py` resolves runtime assets from the application folder. The license and notice files (`LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`) are copied next to the executable as well, and the installer shows the Apache-2.0 license page (`LicenseFile`). `outputs\` and `data\` are created at runtime and must not be bundled.
 
 Local build:
 
@@ -148,6 +148,14 @@ Workflow files:
   Or unblock the ZIP before extracting, or use the installer.
 - **Unsigned binaries**: SmartScreen may warn on first launch. Windows 11 **Smart App Control** can block `bi-tools-cli.exe` (`WinError 4551`) when launching XMLA/TOM/Compare/Partition workers. `Unblock-File` does not fix Smart App Control; use a signed build or an IT allow policy.
 - **DLLs**: `libs\Microsoft.AnalysisServices.AdomdClient.dll` (ADOMD 19.120.1.0) and `libs\tom\` (TOM/MSAL net472) must stay side-by-side; versions are pinned for interactive login behavior. Microsoft Analysis Services/MSAL DLLs remain under Microsoft license terms.
+
+## License
+
+Repository code is licensed under the **Apache License 2.0** (`LICENSE`); the
+copyright notice is in `NOTICE` (Bayu Okta Krisdianto). Third-party components
+keep their own licenses listed in `THIRD_PARTY_NOTICES.md` and the vendor
+license files under `web/vendor/`. Do not remove those notices or add
+third-party assets with incompatible terms.
 
 ## 6. Code Organization Pointers
 

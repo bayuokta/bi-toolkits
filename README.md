@@ -136,7 +136,7 @@ See [docs/SECURITY_AND_COMPLIANCE.md](docs/SECURITY_AND_COMPLIANCE.md) and [SECU
 
 - Subscription reports, data alerts, Excel/ad-hoc usage, Q&A, and end-user personalization are not detected.
 - Paginated/RDL reports are listed or skipped as unsupported, not analyzed at field level.
-- Reports in **My Workspace** and Power BI App backing reports (`[App] …`) are skipped for report-usage analysis.
+- Power BI App backing reports are skipped for report-usage analysis (shown as **Apps** and counted as `App skipped` in coverage). Reports in My Workspace are not excluded separately.
 - No delete actions are provided for model objects; verdicts are recommendations only.
 - Lineage relationship coverage depends on the Fabric REST beta `relations` endpoints and what the signed-in account can access.
 - Packaged executables are not code-signed, so SmartScreen or Windows 11 Smart App Control may block them until allowed by policy.
@@ -173,4 +173,4 @@ Contributor setup, optional test environments, packaging, and release steps are 
 
 ## License
 
-Proprietary. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the copyright notice. Third-party components remain under their own licenses listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

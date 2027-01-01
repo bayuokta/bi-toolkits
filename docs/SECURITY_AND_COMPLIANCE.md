@@ -1,19 +1,9 @@
-
-> **Perubahan arsitektur 2026-12-23:** versi setelah migrasi ini **tidak lagi**
-> menyimpan database SQLite persisten (lineage/katalog/report catalog/snapshot)
-> dan tidak memakai Admin API, Scanner API, program sync, atau upload SharePoint
-> Graph. Semua workspace/dataset/nama diambil live lewat REST member akun yang
-> login; report usage Analisa memakai Fabric REST beta
-> `relations/downstream`. Satu-satunya SQLite adalah `:memory:` untuk sesi
-> Analisa. Bagian dokumen di bawah yang menyebut database/snapshot/Admin API
-> menggambarkan versi lama (0.15.0). Lihat `docs/ARCHITECTURE_CHANGES.md`.
-
-# Keamanan dan Kepatuhan — BI Tools
+# Keamanan dan Kepatuhan - BI Tools
 
 | | |
 |---|---|
-| Versi aplikasi yang diperiksa | 0.15.0 (`core/version.py`) |
-| Tanggal pemeriksaan | 9 Desember 2026 |
+| Versi aplikasi yang diperiksa | 0.16.0 (`core/version.py`) |
+| Tanggal pemeriksaan | 1 Januari 2027 |
 | Metode | Pemeriksaan statis kode repositori dan dokumentasi publik Microsoft |
 | Pengujian ke tenant | **BELUM DIVERIFIKASI** (lihat Bagian 5) |
 | Sifat dokumen | Deskriptif. Bukan pendapat hukum dan bukan pernyataan kepatuhan |
@@ -24,6 +14,12 @@ yang dapat melihat hasilnya, serta syarat yang harus dipenuhi agar pemakaiannya
 sesuai ketentuan Microsoft. Setiap klaim menyebut berkas dan fungsi tempat klaim
 itu dapat diperiksa ulang. Klaim yang belum terbukti ditandai
 **BELUM DIVERIFIKASI**.
+
+Arsitektur saat ini **tidak memiliki database persisten**. Semua daftar workspace,
+dataset, report, dan relasi item diambil live lewat Power BI member REST dan
+Fabric REST beta; satu-satunya SQLite adalah koneksi `:memory:` untuk sesi halaman
+Analisa. Keputusan migrasi dan backlog ada di
+[`docs/ARCHITECTURE_CHANGES.md`](ARCHITECTURE_CHANGES.md).
 
 ## Cara membaca dokumen ini
 
@@ -44,43 +40,52 @@ itu dapat diperiksa ulang. Klaim yang belum terbukti ditandai
 ### Apa yang dibaca
 
 1. **Definisi report** dari berkas `.pbix` lokal (`Report/definition/**` untuk
-   PBIR, atau `Report/Layout` untuk PBIR-Legacy) — `core/pbix.py::extract_pbix_definition`,
+   PBIR, atau `Report/Layout` untuk PBIR-Legacy) - `core/pbix.py::extract_pbix_definition`,
    `core/legacy_report.py::decode_legacy_report`.
 2. **Metadata model** lewat XMLA/ADOMD: DMV `TMSCHEMA_*` dan `DISCOVER_*`,
-   termasuk ekspresi DAX measure, query M partisi, relasi, role, dan RLS —
+   termasuk ekspresi DAX measure, query M partisi, relasi, role, dan RLS - dari
+   instance Power BI Desktop lokal atau endpoint XMLA Service -
    `core/model.py`, `core/column_stats.py`, `core/xmla_client.py`.
 3. **Definisi report dan model dari Power BI Service** lewat Fabric REST
-   `getDefinition` — `core/fabric_api.py`.
-4. **Metadata workspace, dataset, report, dataflow, dashboard, dan datasource**
-   lewat Power BI REST — `core/lineage_api.py`.
-5. **Metadata lintas workspace** lewat Scanner API untuk program sync —
-   `sync/admin_api.py`.
+   `getDefinition` (termasuk `?format=TMSL` untuk Model details) -
+   `core/fabric_api.py`.
+4. **Relasi item workspace** lewat Fabric REST beta `relations/upstream` dan
+   `relations/downstream` - `core/fabric_api.py`, `core/item_lineage.py`,
+   `core/analysis_scan.py`.
+5. **Metadata workspace, dataset, report, dashboard, dataflow, dan datasource**
+   lewat Power BI member REST (`core/powerbi_rest.py`,
+   `core/workspace_directory.py`, `core/item_lineage.py`). Tidak ada Admin API
+   atau Scanner API.
 6. **Nilai data** pada dua fitur: *Preview values* (DAX `TOPN`, maksimum 500
    baris) dan *screenshot TSD* (report dirender di Chromium lalu diambil
-   gambarnya) — `core/analysis_query.py`, `core/pbi_capture/`.
-7. **Kredensial** dari `.env` (CLI/sync) dan dari login akun 365 (web).
+   gambarnya) - `core/analysis_query.py`, `core/pbi_capture/`.
+7. **Kredensial** dari `.env` (CLI) dan dari login akun 365 (web). Program web
+   tidak menyimpan secret service principal.
 
 ### Apa yang ditulis
 
 | Tujuan | Isi | Lokasi |
 |---|---|---|
-| Folder output | Workbook XLSX, HTML TSD, JSON, CSV, PNG screenshot | `outputs/` |
-| Database lokal | Katalog workspace, hasil scan lineage, cache analisa (CLI) | `data/bi_tools.db` |
-| Preferensi | Tenant ID, path, RLS username/roles, opsi tampilan | `data/settings.json` |
-| Penanda server | Port dan token sesi lokal | `data/server.json` |
+| Folder output | Workbook XLSX, HTML TSD, JSON, CSV, PNG screenshot, ZIP/PBIP backup | `outputs/` |
+| Preferensi | Tenant ID, folder backup, RLS username/roles, opsi tampilan | `data/settings.json` |
+| Penanda server | Port dan token bootstrap sesi lokal | `data/server.json` |
 | Cache token | Refresh token akun 365 (dihapus saat **Sign out**) | `%LOCALAPPDATA%\.IdentityService\bi-tools.nocae` |
 | Power BI Service | Definisi model/report (Restore) dan perintah refresh partisi | Melalui REST/XMLA |
-| SharePoint | Snapshot SQLite dan checksum | Document library tujuan (program sync) |
+| SQLite | Hanya sesi Analisa di memori proses | `:memory:` (tidak pernah ke disk) |
 
 ### Apa yang disimpan
 
 - Workbook menyimpan **ekspresi DAX dan query M utuh**, termasuk nama server,
   nama database, dan nilai literal yang ada di dalam query.
-- Screenshot menyimpan **angka yang tampil di visual** report.
-- Snapshot menyimpan **metadata seluruh workspace yang dipindai**, termasuk
-  nama datasource dan hubungan antar item.
+- Screenshot menyimpan **angka yang tampil di visual** report; HTML TSD
+  menyematkannya sebagai data URI.
+- Ekspor lineage dan analisa menyimpan metadata model/report yang dibaca saat
+  itu juga.
+- **Tidak ada snapshot bersama** maupun database katalog/lineage lintas
+  pengguna. Cache daftar workspace, relasi, dan dataset hanya di memori proses
+  dengan TTL pendek.
 - Berkas di `outputs/` dan `data/` **tidak dienkripsi**. Perlindungannya
-  bergantung pada izin folder Windows dan izin folder SharePoint.
+  bergantung pada izin folder Windows.
 
 ### Siapa yang bisa melihat
 
@@ -88,8 +93,7 @@ itu dapat diperiksa ulang. Klaim yang belum terbukti ditandai
 |---|---|
 | Akun Windows yang menjalankan aplikasi | Seluruh `outputs/`, `data/`, dan cache token |
 | Akun lain di komputer yang sama dengan akses ke folder aplikasi | Seluruh `outputs/` dan `data/` |
-| Siapa pun dengan akses baca ke folder SharePoint snapshot | Metadata lintas workspace, termasuk workspace yang bukan haknya |
-| Penerima berkas hasil ekspor (XLSX/HTML/PNG) | Definisi, metadata, dan nilai yang ada di dalam berkas itu |
+| Penerima berkas hasil ekspor (XLSX/HTML/PNG/CSV/ZIP) | Definisi, metadata, dan nilai yang ada di dalam berkas itu |
 
 Aplikasi web hanya mendengarkan di `127.0.0.1` dan memakai token sesi lokal
 (`server/security.py`), sehingga tidak dapat diakses dari komputer lain.
@@ -107,61 +111,69 @@ memanggil API.
 | 1 | Ekstraksi report `.pbix` lokal | Berkas lokal (ZIP) | `Report/definition/**` atau `Report/Layout` | Definisi | Akses baca ke berkas | Proses lokal, tanpa login | `outputs/Report_Metadata.xlsx` |
 | 2 | Ekstraksi model Power BI Desktop | ADOMD ke instance lokal | DMV `TMSCHEMA_*`, `DISCOVER_*` | Metadata + definisi (DAX/M) | Akses ke instance Desktop | Akun Windows | `outputs/Semantic_Model_Metadata.xlsx` |
 | 3 | Ekstraksi model dari Service | XMLA (ADOMD) | DMV `TMSCHEMA_*`, `DISCOVER_*` | Metadata + definisi (DAX/M) | Build | Akun 365 (web) / service principal (CLI) | Workbook model |
-| 4 | Ekstraksi report dari Service | Fabric REST | `POST /v1/workspaces/{ws}/reports/{id}/getDefinition` | Definisi | Read + Write | Akun 365 / service principal | Workbook report |
-| 5 | Analisa semantic model | XMLA + Fabric REST | DMV + `getDefinition` (+ `?format=TMSL`) | Metadata, definisi, ukuran | Build; Read + Write untuk definisi report | Akun 365 | XLSX/JSON/CSV di `outputs/` |
-| 6 | **Preview values** | XMLA (DAX) | `EVALUATE TOPN(n, ...)`, `EVALUATE ROW(...)`, `n` 1–500 | **Data** | Build | Akun 365 | Tidak ditulis ke disk |
-| 7 | **Screenshot TSD** | Power BI REST + Chromium | `GET groups/{ws}/reports/{id}`, `GET groups/{ws}/datasets/{id}`, `POST GenerateToken`, `app.powerbi.com/reportEmbed` | **Data** (nilai pada visual) | Read pada report dan Build pada dataset — **BELUM DIVERIFIKASI** untuk kombinasi minimumnya | Akun 365 (web) / service principal (CLI) | PNG di `outputs/TSD_assets/` |
-| 8 | Render dokumen TSD | Lokal | — | Turunan definisi + metadata | — | — | HTML di `outputs/` |
-| 9 | Scan lineage dan katalog | Scanner API + REST member | `POST admin/workspaces/getInfo`, `GET admin/workspaces/scanStatus/{id}`, `GET admin/workspaces/scanResult/{id}`, `GET admin/workspaces/modified`, `GET groups`, `groups/{ws}/datasets\|reports\|dataflows\|dashboards`, `.../datasources`, `.../tiles` | Metadata + datasource | Fabric administrator | Service principal | `data/bi_tools.db` |
-| 10 | Unggah snapshot | Microsoft Graph | `sites/{site}/drives/{drive}/...` | Metadata lintas workspace | `Sites.Selected` (atau `Sites.ReadWrite.All`) | Service principal | `.db` + `.sha256` di SharePoint |
-| 11 | Baca snapshot dan lineage | SQLite lokal (read-only) | Query baca | Metadata | Akses baca ke berkas | Akun Windows | — |
-| 12 | Compare model | XMLA (TOM, read-only) lewat proses CLI anak | Serialisasi TMDL/TMSL | Definisi | Build | Akun 365 / service principal | CSV + manifest di `outputs/` |
-| 13 | Backup | Fabric REST | `getDefinition` model dan report | Definisi | Read + Write | Akun 365 | ZIP di folder backup |
-| 14 | **Restore** | Fabric REST | `POST .../updateDefinition`, create model/report | **Tulis** | Read + Write | Akun 365 | — |
-| 15 | **Refresh partisi** | XMLA (TOM, TMSL) | `{"refresh": {...}}` | **Tulis** | Write (Contributor ke atas) | Akun 365 / service principal | — |
-| 16 | Cek pembaruan | HTTPS | `GET api.github.com/repos/bayuokta/bi-tools/releases/latest` | Versi publik | — | Tanpa identitas | Cache di memori 15 menit |
-| 17 | Katalog custom visual | Berkas lokal | `rules/custom_visuals.json` | Katalog publik | — | — | — |
-| 18 | Aset capture dari CDN | HTTPS | `cdnjs.cloudflare.com/ajax/libs/powerbi-client/2.19.1/powerbi.min.js` | Kode pihak ketiga | — | Tanpa identitas | Tidak disimpan |
+| 4 | Ekstraksi report dari Service | Fabric REST | `POST /v1/workspaces/{ws}/reports/{id}/getDefinition` | Definisi | Read + Write | Akun 365 (web) / service principal (CLI) | Workbook report |
+| 5 | Analisa semantic model - Service | XMLA + Fabric REST + member REST | DMV + `relations/downstream?beta=true` + `getDefinition` (+ `?format=TMSL`) | Metadata, definisi, relasi, ukuran | Build; Read + Write untuk definisi report | Akun 365 | XLSX/JSON/CSV di `outputs/` |
+| 6 | Analisa semantic model - Desktop | XMLA lokal + berkas `.pbix` | DMV `localhost:<port>` + ekstraksi `.pbix` | Metadata, definisi, ukuran | Akses ke instance Desktop dan berkas | Akun Windows, tanpa token | XLSX/JSON/CSV di `outputs/` |
+| 7 | **Preview values** | XMLA (DAX) | `EVALUATE TOPN(n, ...)`, `EVALUATE ROW(...)`, `n` 1-500 | **Data** | Build | Akun 365 (Service) / akun Windows (Desktop) | Tidak ditulis ke disk |
+| 8 | Table sources | Member REST + XMLA | `groups/{ws}/datasets`, DMV | Metadata + definisi M | Build untuk model | Akun 365 (web) / service principal (CLI) | XLSX/JSON di `outputs/` |
+| 9 | **Screenshot TSD** | Power BI REST + Chromium | `GET groups/{ws}/reports/{id}`, `GET groups/{ws}/datasets/{id}`, `POST GenerateToken`, `app.powerbi.com/reportEmbed`, `powerbi-client` CDN | **Data** (nilai pada visual) | Read pada report dan Build pada dataset - **BELUM DIVERIFIKASI** untuk kombinasi minimumnya | Akun 365 (web) / service principal (CLI) | PNG di `outputs/TSD_assets/` |
+| 10 | Render dokumen TSD | Lokal | - | Turunan definisi + metadata | - | - | HTML di `outputs/` |
+| 11 | Lineage live | Member REST + Fabric REST beta | `groups`, `groups/{ws}/datasets\|reports\|dashboards\|dataflows`, `.../datasources`, `items/{id}/relations/upstream\|downstream?beta=true` | Metadata + datasource | Anggota workspace | Akun 365 | CSV/SVG/PNG di `outputs/` |
+| 12 | Compare model | XMLA (TOM, read-only) lewat proses CLI anak/worker | Serialisasi TMDL/TMSL | Definisi | Build | Akun 365 (web) / service principal (CLI) | CSV + manifest di `outputs/` |
+| 13 | Backup | Fabric REST | `getDefinition` model dan report | Definisi | Read + Write | Akun 365 | ZIP/PBIP di folder backup (`outputs/backups/`) |
+| 14 | **Restore** | Fabric REST | `POST .../updateDefinition`, create model/report | **Tulis** | Read + Write | Akun 365 | - |
+| 15 | **Refresh partisi** | XMLA (TOM, TMSL) | `{"refresh": {...}}` | **Tulis** | Write (Contributor ke atas) | Akun 365 / service principal | - |
+| 16 | Cek pembaruan | HTTPS | `GET api.github.com/repos/bayuokta/bi-tools/releases/latest` | Versi publik | - | Tanpa identitas | Cache di memori 15 menit |
+| 17 | Katalog custom visual dan konektor | Berkas lokal | `rules/custom_visuals.json`, `rules/m_connectors.json`, `rules/*rules.json` | Katalog publik | - | - | - |
+| 18 | Aset capture dari CDN | HTTPS | `cdnjs.cloudflare.com/ajax/libs/powerbi-client/2.19.1/powerbi.min.js` | Kode pihak ketiga | - | Tanpa identitas | Tidak disimpan |
 
 ### Catatan per fitur
 
-**Baris 2 dan 3 — DMV.** DMV tertentu hanya tersedia bagi identitas yang punya
+**Baris 2 dan 3 - DMV.** DMV tertentu hanya tersedia bagi identitas yang punya
 izin database admin. Bila izin itu tidak ada, query gagal dan aplikasi mencatat
 kegagalan; aplikasi tidak menaikkan izin sendiri.
 
-**Baris 4, 13, 14 — `getDefinition`.** Menurut dokumentasi Microsoft, operasi ini
+**Baris 4, 13, 14 - `getDefinition`.** Menurut dokumentasi Microsoft, operasi ini
 mensyaratkan izin baca **dan** tulis pada item. Untuk item berlabel sensitivitas
 dengan proteksi terenkripsi, ada syarat tambahan yang **BELUM DIVERIFIKASI**.
 
-**Baris 6 — Preview values.** Query dijalankan dengan identitas yang sedang
-login, sehingga RLS pengguna berlaku. Hasilnya ditampilkan di dialog dan tidak
-ditulis ke `outputs/`, tetapi tetap terlihat di browser dan dapat disalin
-manual oleh pengguna.
+**Baris 5 - Analisa Service.** Report discovery hanya memakai Fabric REST beta
+`relations/downstream`. Tidak ada fallback Admin API, REST publik, atau API
+internal. Nama report backing Power BI App dikenali dari flag/prefix Fabric atau,
+untuk nama duplikat, dengan membandingkan daftar report workspace lewat member
+REST `groups/{ws}/reports`. Bila discovery gagal, analisa model tetap berjalan
+dengan cakupan report tidak lengkap.
 
-**Baris 7 — Screenshot.** Embed token dibuat per permintaan dan disajikan dari
+**Baris 6 - Analisa Desktop.** Analisa model membaca instance `localhost:<port>`
+tanpa token. Bila **Include report usage** aktif, aplikasi membaca definisi
+report dari berkas `.pbix` yang terbuka; path dideteksi dari command line proses
+PBIDesktop dan bisa dipilih manual bila tidak terbaca. Semua pemrosesan report
+tetap lokal.
+
+**Baris 7 - Preview values.** Query dijalankan dengan identitas yang sedang
+login (Service) atau akun Windows pada koneksi Desktop, sehingga RLS pengguna
+berlaku. Hasilnya ditampilkan di dialog dan tidak ditulis ke `outputs/`, tetapi
+tetap terlihat di browser dan dapat disalin manual oleh pengguna.
+
+**Baris 9 - Screenshot.** Embed token dibuat per permintaan dan disajikan dari
 HTTP handler di memori pada `127.0.0.1` dengan port acak
-(`core/pbi_capture/capture.py:653-675`), tidak ditulis ke disk. Halaman embed
-memuat `powerbi-client` dari CDN eksternal (baris 18). Gambar yang dihasilkan
-disimpan sebagai PNG di `outputs/TSD_assets/` dan disematkan ke HTML sebagai
-data URI, sehingga berkas HTML juga memuat angka tersebut.
+(`core/pbi_capture/capture.py`), tidak ditulis ke disk. Halaman embed memuat
+`powerbi-client` dari CDN eksternal (baris 18). Gambar yang dihasilkan disimpan
+sebagai PNG di `outputs/TSD_assets/` dan disematkan ke HTML sebagai data URI,
+sehingga berkas HTML juga memuat angka tersebut.
 
-**Baris 9 — Scanner API.** Permintaan mematikan tiga kelompok data:
-`datasetSchema=False`, `datasetExpressions=False`, `getArtifactUsers=False`
-(`sync/admin_api.py:117-121`). Yang tetap diminta adalah daftar workspace,
-dataset, report, dataflow, dashboard, dan **datasource** beserta informasi
-koneksinya (`datasourceDetails=True`).
+**Baris 11 - Lineage live.** Relasi diambil live lewat Fabric REST beta
+`relations/upstream` dan `relations/downstream`, dengan item dari member REST.
+Node datasource berasal dari member REST `datasources` semantic model/dataflow.
+Cache respons hanya di memori proses (TTL pendek) dan dibersihkan saat
+sign-in/sign-out atau reset server. Kegagalan endpoint datasource hanya
+menambah warning; graph utama tetap tampil.
 
-**Baris 10 — Snapshot.** Snapshot adalah satu berkas SQLite berisi metadata
-semua workspace yang berhasil dipindai. Aplikasi web membacanya sebagai satu
-kesatuan; **tidak ditemukan penyaringan per pengguna** di
-`core/lineage_service.py` maupun `server/shared_db.py`. Izin folder SharePoint
-adalah satu-satunya pembatas.
-
-**Baris 14 — Restore.** Menimpa berarti mengganti seluruh definisi item.
+**Baris 14 - Restore.** Menimpa berarti mengganti seluruh definisi item.
 Tidak ada mekanisme pembatalan di aplikasi; pemulihan bergantung pada backup
 sebelumnya.
 
-**Baris 15 — Refresh partisi.** Satu perintah TMSL mengirim seluruh target
+**Baris 15 - Refresh partisi.** Satu perintah TMSL mengirim seluruh target
 sekaligus dan tidak dapat dibatalkan setelah dikirim. Aplikasi meminta
 konfirmasi tertulis (`PROCESS` di web, `--yes` di CLI).
 
@@ -182,14 +194,13 @@ Sumber: [Semantic model permissions][perm] (akses 9 Desember 2026).
 
 Konsekuensi untuk tool ini:
 
-- Ekstraksi metadata XMLA (baris 2, 3, 5) membutuhkan **Build**.
+- Ekstraksi metadata XMLA (baris 2, 3, 5, 6, 8, 12) membutuhkan **Build**.
 - Pemegang **Build** setara *database reader*: RLS berlaku dan metadata internal
   model tidak terbuka.
 - **Contributor ke atas** setara *database admin* pada model tersebut.
 - Refresh partisi (baris 15) membutuhkan **Write**, jadi minimal Contributor.
 
-Sumber untuk semantik Build/Write: [XMLA endpoint][xmla] (akses 9 Desember
-2026).
+Sumber untuk semantik Build/Write: [XMLA endpoint][xmla] (akses 9 Desember 2026).
 
 ### 2.2 Kapasitas dan setelan tenant
 
@@ -207,12 +218,18 @@ tulis. Sumber: [semantic model][defm], [report][defr] (akses 9 Desember 2026).
 
 Akibatnya, akun dengan peran **Viewer** tidak dapat memakai fitur 4, 5 (bagian
 definisi report), 13, dan 14, meskipun ia dapat membuka report di browser.
+Fitur tulis (Restore dan refresh partisi) tetap memerlukan peran Contributor ke
+atas.
 
-### 2.4 Scanner API
+### 2.4 Member REST dan Fabric relations
 
-- Memerlukan **Fabric administrator** atau service principal dengan izin admin.
-- Kuota: 500 permintaan per jam, 16 permintaan bersamaan.
-  Sumber: [Workspace Info][scan] (akses 9 Desember 2026).
+- Daftar workspace/dataset/report/dashboard/dataflow/datasource memakai Power BI
+  member REST; aplikasi tidak memakai Admin API atau Scanner API.
+- Lineage live dan report discovery Analisa Service memakai Fabric REST beta
+  `relations/upstream`/`relations/downstream`. Ketersediaan endpoint beta dan
+  cakupan item yang dikembalikan dapat berubah; bila gagal, fitur terkait
+  menampilkan warning/cakupan tidak lengkap, bukan mengklaim data lengkap.
+- Tidak ada izin Fabric administrator yang diperlukan aplikasi web.
 
 ### 2.5 Service principal dan RLS
 
@@ -221,16 +238,17 @@ keanggotaan role. Sumber: [XMLA endpoint][xmla] (akses 9 Desember 2026).
 
 Konsekuensi:
 
-- Program **sync** dan perintah **CLI** memakai service principal
-  (`core/auth.py::ServicePrincipal`). Metadata dan definisi yang dibacanya
-  tidak disaring RLS.
+- Perintah **CLI** memakai service principal (`core/auth.py::ServicePrincipal`).
+  Metadata dan definisi yang dibacanya tidak disaring RLS.
 - Aplikasi **web** memakai akun 365 yang login. XMLA memakai dialog MSOLAP
   dengan identitas pengguna, sehingga RLS pengguna berlaku.
+- Analisa **Desktop** memakai koneksi lokal `localhost:<port>` tanpa token dan
+  identitas akun Windows; report usage dibaca dari `.pbix` lokal.
 - Screenshot memakai jalur yang sama di web dan CLI. Identitas RLS ditambahkan
   ke embed token hanya bila dataset mensyaratkannya: roles dikirim bila
   `isEffectiveIdentityRolesRequired`, username saja bila hanya
   `isEffectiveIdentityRequired`, dan tidak ada identitas bila keduanya tidak
-  diminta (`core/pbi_capture/embed.py:84-141`). Nilainya berasal dari
+  diminta (`core/pbi_capture/embed.py`). Nilainya berasal dari
   `RLS_USERNAME`/`RLS_ROLES` (CLI) atau preferensi halaman Pengaturan (web),
   sehingga hasil capture mewakili pengguna yang dikonfigurasi, bukan pengguna
   yang sedang menjalankan perintah.
@@ -242,17 +260,16 @@ Pembuktiannya ada di Bagian 5.
 
 | Fitur | Tanpa peran | Viewer | Build saja | Contributor |
 |---|---|---|---|---|
-| Daftar workspace/dataset (REST) | Gagal | Berhasil bila anggota | Berhasil | Berhasil |
+| Daftar workspace/dataset (member REST) | Gagal | Berhasil bila anggota | Berhasil | Berhasil |
 | Metadata XMLA | Gagal | Gagal | Berhasil | Berhasil |
 | Preview values | Gagal | Gagal | Berhasil (RLS berlaku) | Berhasil |
 | `getDefinition` | Gagal | Gagal (butuh Write) | Gagal (butuh Write) | Berhasil |
+| Analisa Desktop | Tergantung akses instance lokal dan berkas `.pbix` | | | |
+| Table sources | Gagal | Gagal | Berhasil (XMLA) | Berhasil |
+| Lineage live (Fabric beta) | Gagal | **BELUM DIVERIFIKASI** | **BELUM DIVERIFIKASI** | **BELUM DIVERIFIKASI** |
 | Screenshot | Gagal | **BELUM DIVERIFIKASI** | **BELUM DIVERIFIKASI** | **BELUM DIVERIFIKASI** |
 | Restore | Gagal | Gagal | Gagal | Berhasil |
 | Refresh partisi | Gagal | Gagal | Gagal | Berhasil |
-| Baca snapshot bersama (menurut kode) | Berhasil | Berhasil | Berhasil | Berhasil |
-
-Baris terakhir adalah temuan, bukan harapan yang diinginkan: snapshot tidak
-memeriksa peran pembacanya.
 
 ---
 
@@ -278,7 +295,7 @@ Versi diambil dari metadata berkas (`ProductVersion`/`FileVersion`), diperiksa
 | `Microsoft.IdentityModel.Abstractions.dll` | 8.16.0 | 8.16.0.26043 | Microsoft Corporation | Valid | Abstraksi token | MIT |
 | `Newtonsoft.Json.dll` | 13.0.3 | 13.0.3.27908 | Newtonsoft | Valid, `CN=Microsoft Windows` (penandatanganan NuGet) | Serialisasi JSON | MIT |
 | `System.*.dll` (11 berkas) | beragam | beragam | Microsoft Corporation / .NET | Valid | Dependensi .NET | MIT |
-| `msalruntime*.dll` (3 berkas) | tidak ada metadata versi | — | Microsoft Corporation | Valid, `CN=Microsoft Corporation` | Runtime native MSAL | MIT menurut paket `Microsoft.Identity.Client.NativeInterop`; teks lisensi **BELUM DIVERIFIKASI** |
+| `msalruntime*.dll` (3 berkas) | tidak ada metadata versi | - | Microsoft Corporation | Valid, `CN=Microsoft Corporation` | Runtime native MSAL | MIT menurut paket `Microsoft.Identity.Client.NativeInterop`; teks lisensi **BELUM DIVERIFIKASI** |
 
 Catatan:
 
@@ -372,8 +389,8 @@ bawah ini adalah perbuatan yang dilarang. Teks asli:
 > Offering accessed through the Microsoft APIs; or"
 
 > **4. Security** "Your Application must use reasonable security measures to
-> protect the private data of your users." … "You must have a process to
-> respond to any vulnerabilities in your Application …"
+> protect the private data of your users." . "You must have a process to
+> respond to any vulnerabilities in your Application ."
 
 > **5(c)** "implement proper retention and deletion policies, including
 > deleting all data when your user abandons your Application, uninstalls your
@@ -383,32 +400,28 @@ Pemetaan ke fitur:
 
 | Ketentuan | Fitur yang bersinggungan | Status |
 |---|---|---|
-| 3(b)(4) — membuat salinan/basis data | Backup (baris 13), snapshot bersama (baris 9-10), ekspor XLSX/CSV/JSON | Perlu dinilai: salinan dibuat untuk kebutuhan analisa, tetapi snapshot disimpan jangka panjang |
-| 3(b)(5) — data minimum | Preview values (maks. 500 baris), Scanner API dengan `datasetSchema=False`/`datasetExpressions=False`/`getArtifactUsers=False` | Pembatasan sudah diterapkan di kode; kecukupan "minimum" **BELUM DIVERIFIKASI** |
-| 3(b)(11) — di luar izin yang diberikan | Snapshot dibaca pengguna yang tidak punya akses ke workspace sumber | **Temuan**: tidak ada penyaringan per pengguna (Bagian 6 risiko 1) |
-| 3(b)(14) — redistribusi | Snapshot/ekspor dibagikan ke pihak di luar organisasi | Perlu kebijakan; aplikasi tidak membatasi tujuan distribusi |
-| 4 — keamanan dan proses kerentanan | Seluruh aplikasi | Prosedur pelaporan ada di `SECURITY.md` (GitHub Security Advisories); pemberitahuan kebocoran data ke Microsoft **BELUM DIVERIFIKASI** |
-| 5(c) — retensi dan penghapusan | `outputs/`, `data/`, cache token | **Belum ada** mekanisme penghapusan otomatis saat pengguna berhenti memakai aplikasi |
-
-Ketentuan 3(b)(4) dan 3(b)(11) perlu dinilai oleh pihak yang berwenang menilai
-ketentuan Microsoft terhadap fitur **snapshot bersama**: program sync mengambil
-metadata dengan service principal, lalu berkasnya dibaca pengguna lain. Apakah
-metadata termasuk "data" dalam pengertian ketentuan itu **BELUM DIVERIFIKASI**.
+| 3(b)(4) - membuat salinan/basis data | Backup (baris 13), ekspor XLSX/CSV/JSON, cache memori | Salinan dibuat untuk kebutuhan analisa/pemulihan; tidak ada database persisten lintas pengguna. Kecukupan "necessary" **BELUM DIVERIFIKASI** |
+| 3(b)(5) - data minimum | Preview values (maks. 500 baris), member REST per workspace, Fabric downstream/upstream per item | Pembatasan sudah diterapkan di kode; kecukupan "minimum" **BELUM DIVERIFIKASI** |
+| 3(b)(11) - di luar izin yang diberikan | Ekspor hasil dibagikan ke pihak di luar workspace; CLI service principal membaca metadata tanpa RLS | Aplikasi tidak membatasi tujuan distribusi ekspor; perlu kebijakan pengguna |
+| 3(b)(14) - redistribusi | Ekspor/backup dibagikan ke pihak di luar organisasi | Perlu kebijakan; aplikasi tidak membatasi tujuan distribusi |
+| 4 - keamanan dan proses kerentanan | Seluruh aplikasi | Prosedur pelaporan ada di `SECURITY.md` (GitHub Security Advisories); pemberitahuan kebocoran data ke Microsoft **BELUM DIVERIFIKASI** |
+| 5(c) - retensi dan penghapusan | `outputs/`, `data/`, cache token | **Belum ada** mekanisme penghapusan otomatis saat pengguna berhenti memakai aplikasi |
 
 ### 4.2 Fabric REST, XMLA, dan Microsoft Graph
 
 - Bagian 2(a)(2) Microsoft APIs Terms menyatakan bahwa *Accompanying Terms*
-  berlaku bila ada dan telah diterima. Apakah Fabric REST API, XMLA endpoint,
-  dan Microsoft Graph memiliki *Accompanying Terms* yang menggantikan sebagian
-  ketentuan umum: **BELUM DIVERIFIKASI**.
+  berlaku bila ada dan telah diterima. Apakah Fabric REST API (termasuk endpoint
+  beta `relations`), XMLA endpoint, dan Power BI member REST memiliki
+  *Accompanying Terms* yang menggantikan sebagian ketentuan umum:
+  **BELUM DIVERIFIKASI**.
 - Yang perlu dibaca: Microsoft Product Terms, dokumentasi Fabric/Power BI yang
-  berlaku untuk organisasi, dan syarat Microsoft Graph.
-- Untuk Graph, izin aplikasi `Sites.Selected` perlu diberikan per site tujuan,
-  bukan seluruh tenant.
+  berlaku untuk organisasi.
+- Microsoft Graph **tidak lagi dipakai** aplikasi (fitur upload snapshot sudah
+  dihapus).
 - Bagian 2(b) mewajibkan pendaftaran aplikasi bila dokumentasi API
   mensyaratkannya. Aplikasi web memakai registrasi bawaan `azure-identity`
-  tanpa `client_id` sendiri (Bagian 6 risiko 7); apakah itu memenuhi bagian
-  2(b) **BELUM DIVERIFIKASI**.
+  tanpa `client_id` sendiri (Bagian 6); apakah itu memenuhi bagian 2(b)
+  **BELUM DIVERIFIKASI**.
 
 ### 4.3 Lisensi DLL Microsoft
 
@@ -421,17 +434,20 @@ metadata termasuk "data" dalam pengertian ketentuan itu **BELUM DIVERIFIKASI**.
 
 ### 4.4 Lisensi repositori
 
-- Sebelum dokumen ini dibuat, repositori **tidak memiliki berkas `LICENSE`**.
-  Tanpa lisensi, hak cipta berlaku secara default dan tidak ada izin eksplisit
-  bagi pihak lain untuk menyalin, mengubah, atau mendistribusikan kode.
-- Sejak dokumen ini, kode repositori memakai lisensi **proprietary**
-  (`LICENSE`), sedangkan komponen pihak ketiga diatur di
-  `THIRD_PARTY_NOTICES.md`.
-- Lisensi proprietary **tidak mengubah** lisensi komponen pihak ketiga dan
-  tidak memberikan hak tambahan atas DLL Microsoft.
-- Keputusan pemegang hak cipta (pribadi atau badan hukum) perlu ditinjau ulang
-  bila status repositori berubah, misalnya bila akan dipublikasikan sebagai
-  proyek terbuka.
+- Kode repositori BI Tools memakai **Apache License, Version 2.0** mulai
+  1 Januari 2027. Pemegang hak cipta: **Bayu Okta Krisdianto**.
+- Teks lisensi lengkap ada di [`LICENSE`](../LICENSE); pemberitahuan hak cipta
+  proyek ada di [`NOTICE`](../NOTICE).
+- Apache License 2.0 **tidak mengubah** lisensi komponen pihak ketiga dan tidak
+  memberikan hak tambahan atas DLL Microsoft. Komponen pihak ketiga diatur di
+  [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) serta berkas lisensi
+  masing-masing di `web/vendor/`.
+- Paket distribusi (ZIP portable dan installer) menyertakan `LICENSE`,
+  `NOTICE`, dan `THIRD_PARTY_NOTICES.md` di folder aplikasi; installer juga
+  menampilkan halaman lisensi.
+- Sebelum 1 Januari 2027 repositori memakai lisensi proprietary; ketentuan
+  Apache License 2.0 berlaku untuk kode sejak perubahan berkas `LICENSE`
+  tersebut.
 
 ---
 
@@ -455,7 +471,7 @@ Pengisian dilakukan manual di tenant uji, bukan di tenant produksi.
 
 | Kode | Akun | Peran di workspace uji |
 |---|---|---|
-| A | Akun tanpa peran apa pun | — |
+| A | Akun tanpa peran apa pun | - |
 | B | Lisensi Free | Viewer |
 | C | Lisensi Free | Build saja |
 | D | Lisensi Pro | Viewer |
@@ -472,7 +488,7 @@ Pengisian dilakukan manual di tenant uji, bukan di tenant produksi.
 
 Isi kolom `Hasil`, `Pesan error`, dan `Tanggal` untuk setiap sel.
 
-**Akun A — tanpa peran**
+**Akun A - tanpa peran**
 
 | Aksi | K1 | K2 | K3 |
 |---|---|---|---|
@@ -481,14 +497,15 @@ Isi kolom `Hasil`, `Pesan error`, dan `Tanggal` untuk setiap sel.
 | Ekstraksi metadata XMLA | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Preview values | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | `getDefinition` | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Analisa Service (`relations/downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Lineage live (`relations/upstream`/`downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Screenshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Backup | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Restore | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Refresh partisi | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
-| Buka lineage dari snapshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Sign out lalu cek cache token | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 
-**Akun B — Free, Viewer**
+**Akun B - Free, Viewer**
 
 | Aksi | K1 | K2 | K3 |
 |---|---|---|---|
@@ -497,14 +514,15 @@ Isi kolom `Hasil`, `Pesan error`, dan `Tanggal` untuk setiap sel.
 | Ekstraksi metadata XMLA | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Preview values | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | `getDefinition` | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Analisa Service (`relations/downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Lineage live (`relations/upstream`/`downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Screenshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Backup | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Restore | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Refresh partisi | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
-| Buka lineage dari snapshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Sign out lalu cek cache token | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 
-**Akun C — Free, Build saja**
+**Akun C - Free, Build saja**
 
 | Aksi | K1 | K2 | K3 |
 |---|---|---|---|
@@ -513,14 +531,15 @@ Isi kolom `Hasil`, `Pesan error`, dan `Tanggal` untuk setiap sel.
 | Ekstraksi metadata XMLA | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Preview values | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | `getDefinition` | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Analisa Service (`relations/downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Lineage live (`relations/upstream`/`downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Screenshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Backup | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Restore | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Refresh partisi | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
-| Buka lineage dari snapshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Sign out lalu cek cache token | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 
-**Akun D — Pro, Viewer**
+**Akun D - Pro, Viewer**
 
 | Aksi | K1 | K2 | K3 |
 |---|---|---|---|
@@ -529,14 +548,15 @@ Isi kolom `Hasil`, `Pesan error`, dan `Tanggal` untuk setiap sel.
 | Ekstraksi metadata XMLA | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Preview values | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | `getDefinition` | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Analisa Service (`relations/downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Lineage live (`relations/upstream`/`downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Screenshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Backup | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Restore | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Refresh partisi | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
-| Buka lineage dari snapshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Sign out lalu cek cache token | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 
-**Akun E — Pro, Build**
+**Akun E - Pro, Build**
 
 | Aksi | K1 | K2 | K3 |
 |---|---|---|---|
@@ -545,14 +565,15 @@ Isi kolom `Hasil`, `Pesan error`, dan `Tanggal` untuk setiap sel.
 | Ekstraksi metadata XMLA | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Preview values | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | `getDefinition` | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Analisa Service (`relations/downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Lineage live (`relations/upstream`/`downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Screenshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Backup | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Restore | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Refresh partisi | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
-| Buka lineage dari snapshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Sign out lalu cek cache token | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 
-**Akun F — Pro, Contributor**
+**Akun F - Pro, Contributor**
 
 | Aksi | K1 | K2 | K3 |
 |---|---|---|---|
@@ -561,21 +582,23 @@ Isi kolom `Hasil`, `Pesan error`, dan `Tanggal` untuk setiap sel.
 | Ekstraksi metadata XMLA | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Preview values | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | `getDefinition` | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Analisa Service (`relations/downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
+| Lineage live (`relations/upstream`/`downstream`) | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Screenshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Backup | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Restore | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Refresh partisi | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
-| Buka lineage dari snapshot | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 | Sign out lalu cek cache token | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI | BELUM DIVERIFIKASI |
 
 ### 5.4 Uji tambahan yang tidak bergantung peran
 
 | Uji | Harapan | Hasil |
 |---|---|---|
-| Baca snapshot sebagai akun tanpa peran di workspace sumber | Metadata workspace itu tetap tampil | BELUM DIVERIFIKASI |
 | `Sign out` lalu periksa `%LOCALAPPDATA%\.IdentityService\bi-tools.nocae` | Berkas terhapus | BELUM DIVERIFIKASI |
 | Login ulang setelah `Sign out` tanpa memasukkan kredensial | Kredensial diminta kembali | BELUM DIVERIFIKASI |
 | Jalankan capture saat CDN tidak dapat diakses | Capture gagal dengan pesan jelas | BELUM DIVERIFIKASI |
+| Jalankan Lineage saat Fabric relations gagal | Graph/empty state dengan warning, bukan data karangan | BELUM DIVERIFIKASI |
+| Jalankan Analisa Service saat `relations/downstream` gagal | Analisa model tetap jalan dengan cakupan tidak lengkap (`Needs review`) | BELUM DIVERIFIKASI |
 | Buka `outputs/` sebagai akun Windows lain | Berkas dapat dibaca | BELUM DIVERIFIKASI |
 
 ---
@@ -587,43 +610,55 @@ belum ada perbaikan di kode.
 
 | # | Risiko | Dampak | Bukti | Rencana | Status |
 |---|---|---|---|---|---|
-| 1 | Snapshot bersama tidak menyaring per pengguna | Penerima akses folder SharePoint melihat metadata workspace yang bukan haknya | `server/shared_db.py`, `core/lineage_service.py` (tidak ada filter identitas) | Batasi izin folder per tim; pertimbangkan snapshot per workspace atau penyaringan saat baca | Terbuka |
-| 2 | `Sign out` tidak menghapus cache token persisten | Pengguna mengira sudah keluar, tetapi refresh token masih ada dan dapat dipakai proses berikutnya | `core/auth.py:266-272`; berkas `%LOCALAPPDATA%\.IdentityService\bi-tools.nocae` | `clear_token_cache()` menghapus `.nocae`/`.cae`/`.lockfile` saat sign-out; `reset_user_session()` tetap mempertahankannya | Selesai |
-| 3 | Token persisten di disk, sedangkan README menyatakan hanya di memori | Ekspektasi pengguna dan auditor tidak sesuai kenyataan | `core/auth.py:217-224` vs `README.md:106`, `AGENTS.md:326` | Dokumentasi dikoreksi dan sign-out kini menghapus cache | Selesai |
-| 4 | Aset capture dimuat dari CDN eksternal | Capture bergantung pada ketersediaan dan integritas `cdnjs.cloudflare.com`; ada permintaan keluar saat capture | `core/pbi_capture/capture.py:83` | Salin `powerbi-client` ke `web/vendor/` dan sajikan lokal | Terbuka |
-| 5 | Screenshot dan preview memuat nilai data | Berkas HTML/PNG dan tampilan browser memuat angka report | `core/pbi_capture/capture.py`, `core/analysis_query.py` | Dokumentasikan; terapkan kebijakan retensi `outputs/`; pertimbangkan mode tanpa nilai | Terbuka |
-| 6 | `outputs/` dan `data/` tidak dienkripsi | Siapa pun dengan akses folder dapat membaca definisi dan metadata | `core/paths.py` | Gunakan folder dengan izin ketat; pertimbangkan enkripsi disk | Terbuka |
-| 7 | Web memakai app registration bawaan `azure-identity` | Persetujuan dan branding bergantung pada aplikasi pihak pertama Microsoft, bukan aplikasi organisasi | `core/auth.py::UserSession.credential` (tanpa `client_id`) | Daftarkan app registration organisasi bila kebijakan menuntut | Terbuka |
-| 8 | Service principal melewati RLS | CLI/sync membaca metadata dan definisi tanpa penyaringan RLS | `core/auth.py::ServicePrincipal`; dokumentasi XMLA | Batasi akses SP; dokumentasikan pada pengguna CLI | Terbuka |
-| 9 | Belum ada `THIRD_PARTY_NOTICES` dan `LICENSE` | Kewajiban notice lisensi tidak terpenuhi; status hak cipta ambigu | Tidak ada berkas sebelum PR ini | Berkas ditambahkan di PR ini | Selesai |
-| 10 | Lisensi DLL Microsoft belum diverifikasi | Distribusi ulang DLL bisa melanggar ketentuan Microsoft | `libs/*.dll` | Baca lisensi NuGet resmi, kutip, dan simpan | Terbuka |
-| 11 | Cache token memakai lokasi default bersama alat lain | Berkas cache berada di folder yang sama dengan alat Microsoft lain | `%LOCALAPPDATA%\.IdentityService\` | Nama cache sudah dipisah (`bi-tools`); pertimbangkan lokasi khusus aplikasi | Terbuka (rendah) |
-| 12 | Restore menimpa definisi tanpa pembatalan | Kesalahan restore tidak dapat diurungkan dari aplikasi | `core/restore.py` | Wajibkan backup sebelum restore; dokumentasikan prosedur rollback | Terbuka |
-| 13 | Tidak ada kebijakan retensi dan penghapusan | Data di `outputs/`, `data/`, dan cache token bertahan setelah pengguna berhenti memakai aplikasi; bertentangan dengan Microsoft APIs Terms bagian 5(c) | Tidak ada kode yang menghapus data berdasarkan masa simpan atau status pengguna | Tetapkan masa simpan, sediakan perintah pembersihan, dokumentasikan di README | Terbuka |
-| 14 | Tidak ada proses pelaporan kerentanan dan kebocoran data | Microsoft APIs Terms bagian 4 mewajibkan proses tersebut | Tidak ditemukan `SECURITY.md` atau kontak pelaporan | `SECURITY.md` ditambahkan; pelaporan memakai GitHub Security Advisories yang sudah diaktifkan | Selesai |
+| 1 | Aset capture dimuat dari CDN eksternal | Capture bergantung pada ketersediaan dan integritas `cdnjs.cloudflare.com`; ada permintaan keluar saat capture | `core/pbi_capture/capture.py` | Salin `powerbi-client` ke `web/vendor/` dan sajikan lokal | Terbuka |
+| 2 | Screenshot dan preview memuat nilai data | Berkas HTML/PNG dan tampilan browser memuat angka report | `core/pbi_capture/`, `core/analysis_query.py` | Dokumentasikan; terapkan kebijakan retensi `outputs/`; pertimbangkan mode tanpa nilai | Terbuka |
+| 3 | `outputs/` dan `data/` tidak dienkripsi | Siapa pun dengan akses folder dapat membaca definisi dan metadata | `core/paths.py` | Gunakan folder dengan izin ketat; pertimbangkan enkripsi disk | Terbuka |
+| 4 | Web memakai app registration bawaan `azure-identity` | Persetujuan dan branding bergantung pada aplikasi pihak pertama Microsoft, bukan aplikasi organisasi | `core/auth.py::UserSession.credential` (tanpa `client_id`) | Daftarkan app registration organisasi bila kebijakan menuntut | Terbuka |
+| 5 | Service principal melewati RLS | CLI membaca metadata dan definisi tanpa penyaringan RLS | `core/auth.py::ServicePrincipal`; dokumentasi XMLA | Batasi akses SP; dokumentasikan pada pengguna CLI | Terbuka |
+| 6 | Lisensi DLL Microsoft belum diverifikasi | Distribusi ulang DLL bisa melanggar ketentuan Microsoft | `libs/*.dll` | Baca lisensi NuGet resmi, kutip, dan simpan | Terbuka |
+| 7 | Cache token memakai lokasi default bersama alat lain | Berkas cache berada di folder yang sama dengan alat Microsoft lain | `%LOCALAPPDATA%\.IdentityService\` | Nama cache sudah dipisah (`bi-tools`); pertimbangkan lokasi khusus aplikasi | Terbuka (rendah) |
+| 8 | Restore menimpa definisi tanpa pembatalan | Kesalahan restore tidak dapat diurungkan dari aplikasi | `core/restore.py` | Wajibkan backup sebelum restore; dokumentasikan prosedur rollback | Terbuka |
+| 9 | Tidak ada kebijakan retensi dan penghapusan | Data di `outputs/`, `data/`, dan cache token bertahan setelah pengguna berhenti memakai aplikasi; bertentangan dengan Microsoft APIs Terms bagian 5(c) | Tidak ada kode yang menghapus data berdasarkan masa simpan atau status pengguna | Tetapkan masa simpan, sediakan perintah pembersihan, dokumentasikan di README | Terbuka |
+| 10 | Packaged executable belum ditandatangani | SmartScreen atau Windows 11 Smart App Control dapat memblokir `bi-tools-cli.exe` (WinError 4551) | `packaging/` dan dokumentasi rilis | Gunakan build yang ditandatangani atau izin IT | Terbuka |
+| 11 | Bergantung pada endpoint Fabric REST beta | Perubahan/permission endpoint `relations` dapat membuat report discovery dan Lineage gagal | `core/fabric_api.py`, `core/item_lineage.py` | Tangani kegagalan sebagai warning/cakupan tidak lengkap (sudah dilakukan); pantau perubahan API | Terbuka |
+| 12 | Pelaporan kebocoran data ke Microsoft belum diverifikasi | Kewajiban pemberitahuan insiden menurut Microsoft APIs Terms belum jelas | `SECURITY.md` hanya memuat pelaporan kerentanan | Konsultasikan dengan tim kepatuhan | Terbuka |
+
+Risiko yang sudah ditutup pada revisi sebelumnya:
+
+- `Sign out` kini menghapus cache token persisten
+  (`core/auth.py::clear_token_cache`), dan dokumentasi tidak lagi menyatakan
+  token hanya di memori.
+- Snapshot bersama dan seluruh jalur database persisten/Admin API/sync sudah
+  dihapus, sehingga risiko pembacaan metadata lintas pengguna oleh penerima
+  folder SharePoint tidak ada lagi.
+- `THIRD_PARTY_NOTICES.md`, `LICENSE` (Apache-2.0), dan `NOTICE` tersedia;
+  lisensi pihak ketiga tetap dicantumkan terpisah.
+- Proses pelaporan kerentanan tersedia di `SECURITY.md`.
 
 ---
 
-## Lampiran A — Peta kode
+## Lampiran A - Peta kode
 
 | Topik | Berkas dan fungsi |
 |---|---|
 | Login akun 365, cache token | `core/auth.py::UserSession` |
-| Service principal | `core/auth.py::ServicePrincipal` |
+| Service principal CLI | `core/auth.py::ServicePrincipal` |
 | Transport HTTP tunggal | `core/api/transport.py::Transport` |
-| Fabric `getDefinition`/`updateDefinition` | `core/fabric_api.py::FabricReportClient` |
-| REST member dan Scanner | `core/lineage_api.py`, `sync/admin_api.py` |
+| Member REST Power BI | `core/powerbi_rest.py::PowerBIClient`, `core/workspace_directory.py` |
+| Fabric `getDefinition`/`updateDefinition`/relations | `core/fabric_api.py::FabricReportClient` |
+| Lineage live dan deteksi App | `core/item_lineage.py`, `core/app_reports.py` |
 | XMLA/ADOMD | `core/xmla_client.py`, `core/model.py`, `core/column_stats.py` |
-| TOM/TMSL (tulis partisi) | `core/tom_client.py` |
+| Analisa Service/Desktop | `core/usage_service.py`, `core/analysis_scan.py` |
+| TOM/TMSL (tulis partisi, compare) | `core/tom_client.py`, `cli/partition.py`, `cli/tom_worker.py` |
 | Preview nilai | `core/analysis_query.py` |
 | Screenshot | `core/pbi_capture/` |
-| Backup/restore | `core/backup.py`, `core/restore.py` |
-| Unggah snapshot | `sync/graph.py` |
+| Backup/restore | `core/backup.py`, `core/restore.py`, `core/pbip_project.py` |
 | Keamanan server lokal | `server/security.py` |
 | Lokasi runtime | `core/paths.py` |
 | Cek pembaruan | `core/update_check.py` |
+| Distribusi lisensi | `packaging/bi_tools.spec`, `packaging/bi-tools.iss` |
 
-## Lampiran B — Istilah
+## Lampiran B - Istilah
 
 | Istilah | Arti |
 |---|---|
@@ -636,11 +671,11 @@ belum ada perbaikan di kode.
 | RLS / OLS | Row/object level security: pembatasan baris atau objek per role |
 | PBIR | Format definisi report Power BI (satu berkas per objek) |
 | Embed token | Token sementara untuk menampilkan report di halaman lain |
-| Scanner API | API admin untuk mengambil metadata banyak workspace sekaligus |
+| Fabric relations beta | Endpoint `relations/upstream`/`relations/downstream?beta=true` untuk relasi item workspace |
+| Member REST | Endpoint Power BI REST untuk pengguna/anggota workspace, tanpa izin admin |
 
 [xmla]: https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools
 [perm]: https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions
 [defm]: https://learn.microsoft.com/en-us/rest/api/fabric/semanticmodel/items/get-semantic-model-definition
 [defr]: https://learn.microsoft.com/en-us/rest/api/fabric/report/items/get-report-definition
-[scan]: https://learn.microsoft.com/en-us/rest/api/power-bi/admin/workspace-info-post-workspace-info
 [terms]: https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use

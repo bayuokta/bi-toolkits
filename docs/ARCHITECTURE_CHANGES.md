@@ -1,7 +1,7 @@
 # Perubahan Arsitektur — Live REST Tanpa SQLite Persisten
 
 Tanggal: 2026-12-23
-Status: diterapkan pada branch `chore/remove-sqlite-live-rest`
+Status: sudah diterapkan di `main`
 
 ## Ringkasan keputusan
 
@@ -56,6 +56,30 @@ Status: diterapkan pada branch `chore/remove-sqlite-live-rest`
 8. **Analisa:** `analyze_dataset` tidak menerima parameter `database`; jika
    pemanggil tidak memberi sesi, fungsi membuat koneksi `:memory:` sementara.
    Cache/riwayat analisa hanya hidup di sesi proses.
+
+## Perubahan setelah migrasi (30 Desember 2026 - 1 Januari 2027)
+
+- **Lazy-load picker**: semua combo memuat daftar saat dropdown dibuka (dengan
+  tombol **Refresh list** di footer popup), bukan tombol Reload di samping input.
+- **Sumber Desktop untuk Analisa semantic model**: instance Power BI Desktop
+  dibaca lewat `localhost:<port>` tanpa token; path `.pbix` dideteksi dari
+  command line PBIDesktop, dengan fallback pemilih berkas tervalidasi. Report
+  usage dibaca dari `.pbix` tersimpan; Preview/raw metadata memakai koneksi
+  lokal; Model details memakai TOM worker. Lihat `docs/USER_GUIDE.md`.
+- **Deteksi backing report Power BI App**: `core/app_reports.py` dipakai bersama
+  Lineage dan Analisa; nama duplikat di Fabric downstream dicocokkan dengan
+  daftar report workspace (member REST). Backing report Analisa berstatus
+  `app`, tampil sebagai tipe **Apps**, dan dihitung `App skipped`.
+- **Layout halaman Analisa**: tab Service/Desktop pindah ke `.panel-head` panel
+  Source & options; checkbox report dalam satu baris horizontal; field Report
+  Desktop hanya muncul sebagai fallback bila path tidak terdeteksi.
+- **Lisensi repositori**: kode BI Tools beralih dari proprietary ke **Apache
+  License 2.0** (`LICENSE`, `NOTICE` dengan pemegang hak cipta Bayu Okta
+  Krisdianto); komponen pihak ketiga tetap memakai lisensinya masing-masing
+  (`THIRD_PARTY_NOTICES.md`) dan lisensi/notice disertakan pada paket distribusi.
+- **Dokumentasi**: `docs/SECURITY_AND_COMPLIANCE.md` ditulis ulang mengikuti
+  arsitektur live REST tanpa SQLite, `AGENTS.md` dibersihkan dari aturan era
+  sync/Admin API, dan `web/ARCHITECTURE.md` diselaraskan dengan UI sekarang.
 
 ## Backlog (belum dikerjakan pada fase ini)
 
