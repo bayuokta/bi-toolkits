@@ -8,7 +8,7 @@
 
 | Version | Supported |
 |---|---|
-| 0.16.x (latest release) | Yes |
+| 0.17.x (latest release) | Yes |
 | Older releases | No — upgrade to the latest release first |
 
 Security fixes are shipped in the next patch or minor release. Only the latest

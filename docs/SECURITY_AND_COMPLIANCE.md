@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Versi aplikasi yang diperiksa | 0.16.0 (`core/version.py`) |
+| Versi aplikasi yang diperiksa | 0.17.0 (`core/version.py`) |
 | Tanggal pemeriksaan | 1 Januari 2027 |
 | Metode | Pemeriksaan statis kode repositori dan dokumentasi publik Microsoft |
 | Pengujian ke tenant | **BELUM DIVERIFIKASI** (lihat Bagian 5) |
