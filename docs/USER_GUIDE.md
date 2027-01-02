@@ -43,7 +43,7 @@ Supported report definitions are **PBIR** and **PBIR-Legacy** (`report.json`). L
 
 ### Options
 
-- The page is organized as a **Source** card, a **Steps** card (three stages), and a right rail with **Output**, **Result summary**, **Document preview**, and **Checklist**. A **More** menu offers **Rebuild document** and **Open output folder**.
+- The page is organized as a **Source** card, a **Steps** card (three stages), and a single right rail card **What will happen** that switches to the plan (steps + output folder) or the result (stats, files, output folder). A **More** menu offers **Rebuild document** and **Open output folder**.
 - **Screenshots** are enabled by default for a single Service report with a switch in Step 2; the **Settings** button opens the screenshot drawer.
 - **Workbooks only** mode, extraction scope, and **Extract several reports** batch mode are in Step 1.
 - The **Document settings** drawer contains report name, document date, file name, template, draft/expand options, manual context JSON, and optional workbook overrides.

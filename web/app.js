@@ -129,6 +129,7 @@ import {
   renderModelAvailability,
   renderRlsState,
   renderRunAction,
+  renderTsdRail,
   renderTsdState,
   runAll,
   runTsd,
@@ -835,21 +836,27 @@ function browseRow(name, target, isDir, selected) {
       });
     });
 
-    $("#openReport").addEventListener("click", function () { openOutput("report"); });
-    $("#openModel").addEventListener("click", function () { openOutput("model"); });
-    $("#openFolder").addEventListener("click", function () { revealOutputFolder(); });
-    $("#openTsd").addEventListener("click", openTsdDocument);
-    $("#previewOpenTsd").addEventListener("click", openTsdDocument);
-    $("#pickFolder").addEventListener("click", function () {
-      openFolderPicker($("#outFolder").value, function (folder) {
-        savePreference("extraction", { out_dir: folder }).then(function () {
-          $("#outFolder").value = folder;
-          loadOutputs();
-          inspectTsd();
-          toast("Output folder saved");
-        });
+    if ($("#tsdRailBody")) {
+      $("#tsdRailBody").addEventListener("click", function (event) {
+        var trigger = event.target.closest("[data-tsd-action]");
+        if (!trigger) return;
+        var action = trigger.getAttribute("data-tsd-action");
+        if (action === "open-report") openOutput("report");
+        else if (action === "open-model") openOutput("model");
+        else if (action === "open-folder") revealOutputFolder();
+        else if (action === "open-tsd") openTsdDocument();
+        else if (action === "pick-folder") {
+          openFolderPicker($("#outFolder").value, function (folder) {
+            savePreference("extraction", { out_dir: folder }).then(function () {
+              $("#outFolder").value = folder;
+              loadOutputs();
+              inspectTsd();
+              toast("Output folder saved");
+            });
+          });
+        }
       });
-    });
+    }
 
     $("#loadContext").addEventListener("click", function () { loadTsdManual(false); });
     $("#saveContext").addEventListener("click", function () {
@@ -884,7 +891,6 @@ function browseRow(name, target, isDir, selected) {
     });
     $("#captureScreenshots").addEventListener("click", captureTsdScreenshots);
     $("#clearShotCache").addEventListener("click", clearTsdCache);
-    $("#openTsd").addEventListener("click", openTsdDocument);
     $("#shotEnabled").addEventListener("change", function (event) {
       state.shotTouched = true;
       state.shotPreferred = event.target.checked;
@@ -1999,7 +2005,7 @@ function browseRow(name, target, isDir, selected) {
 
 
 
-configureFiles({ browse: browseFolder });
+configureFiles({ browse: browseFolder, changed: renderTsdRail });
 configureNav({
   partitions: partitionLoadState,
   compare: compareLoadState,

@@ -340,6 +340,15 @@ class WebSmokeTests(unittest.TestCase):
         self.show_view(page, "ekstraksi")
         self.assertTrue(page.is_visible("#metaSteps"))
         self.assertEqual(page.locator("#metaSteps [data-meta-step]").count(), 3)
+        self.assertTrue(page.is_visible("#tsdRailCard"))
+        self.assertTrue(page.is_visible("#tsdRailPlan"))
+        self.assertFalse(page.is_visible("#tsdPreview"))
+        self.assertEqual(page.text_content("#tsdRailTitle").strip(), "What will happen")
+        plan_text = page.text_content("#tsdRailPlan")
+        self.assertIn("Extract metadata", plan_text)
+        self.assertIn("Output folder", plan_text)
+        self.assertEqual(page.locator("#tsdOutputPanel").count(), 0)
+        self.assertEqual(page.locator("#summaryBody").count(), 0)
         self.assertTrue(page.is_visible("#runExtract"))
         self.assertTrue(page.is_visible("#runExtractLabel"))
         self.assertEqual(page.inner_text("#runExtractLabel"), "Generate TSD")
@@ -499,6 +508,9 @@ class WebSmokeTests(unittest.TestCase):
         self.assertIn("TSD document", page.inner_text("#extractDoneText"))
         self.assertEqual(page.inner_text("#tsdStatPages"), "2")
         self.assertTrue(page.is_visible("#tsdPreview"))
+        self.assertFalse(page.is_visible("#tsdRailPlan"))
+        self.assertEqual(page.text_content("#tsdRailTitle").strip(), "Result")
+        self.assertTrue(page.is_visible("#tsdRailChip"))
         logs = page.evaluate(
             """async () => (await import('/js/core/state.js')).state.logs
                 .map((entry) => entry.text)"""

@@ -361,119 +361,21 @@
               </div>
             </div>
 
-            <aside class="tsd-rail" aria-label="Output and results">
-              <div class="od-stack" style="--od-gap:16px">
-                <section class="panel" id="tsdOutputPanel" aria-labelledby="tsdOutputTitle">
-                  <div class="panel-head">
-                    <h2 class="panel-title" id="tsdOutputTitle">Output</h2>
-                    <div class="spacer"></div>
-                    <span class="chip chip-idle" id="outputState"><span class="dot"></span><span>Not run yet</span></span>
-                  </div>
-                  <div class="panel-body">
-                    <div class="field">
-                      <label for="outFolder">Output folder</label>
-                      <div class="row-inline">
-                        <input class="input mono" id="outFolder" type="text" readonly="" placeholder="Metadata output folder">
-                        <button class="btn btn-sm" type="button" id="pickFolder">Choose.</button>
-                      </div>
-                    </div>
-                    <input id="tsdOutFolder" type="hidden" value="">
-                    <div class="tsd-files">
-                      <div class="tsd-file-row">
-                        <span class="tsd-file-ico" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><use href="#i-file-spreadsheet"></use></svg></span>
-                        <div class="tsd-file-text">
-                          <div class="tsd-file-name">Report_Metadata.xlsx</div>
-                          <div class="tsd-file-meta" id="metaReport">Not created</div>
-                        </div>
-                        <button class="btn btn-sm" id="openReport" type="button" disabled="">Open</button>
-                      </div>
-                      <div class="tsd-file-row">
-                        <span class="tsd-file-ico" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><use href="#i-file-spreadsheet"></use></svg></span>
-                        <div class="tsd-file-text">
-                          <div class="tsd-file-name">Semantic_Model_Metadata.xlsx</div>
-                          <div class="tsd-file-meta" id="metaModel">Not created</div>
-                        </div>
-                        <button class="btn btn-sm" id="openModel" type="button" disabled="">Open</button>
-                      </div>
-                      <div class="tsd-file-row">
-                        <span class="tsd-file-ico" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file-code"></use></svg></span>
-                        <div class="tsd-file-text">
-                          <div class="tsd-file-name">TSD_Report.html</div>
-                          <div class="tsd-file-meta" id="metaTsd">Not created</div>
-                        </div>
-                        <button class="btn btn-sm" id="openTsd" type="button" disabled="">Open</button>
-                      </div>
-                    </div>
-                    <p class="helper" id="tsdOutputState">No TSD document yet.</p>
-                    <div class="row-actions">
-                      <button class="btn btn-sm" id="openFolder" type="button" disabled="">
-                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-folder"></use></svg>
-                        <span>Open folder</span>
-                      </button>
-                    </div>
-                  </div>
-                </section>
-
-                <section class="panel" aria-labelledby="tsdResultTitle">
-                  <div class="panel-head"><h2 class="panel-title" id="tsdResultTitle">Result summary</h2></div>
-                  <div class="panel-body">
-                    <div class="empty" id="summaryEmpty" style="padding:10px 4px">
-                      <span class="empty-icon" aria-hidden="true">
-                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chart-column"></use></svg>
-                      </span>
-                      <div class="empty-title">No results yet</div>
-                      <p class="empty-text">Run the workflow to see table, column, measure, and page counts.</p>
-                    </div>
-                    <div class="stat-list" id="summaryBody" hidden="">
-                      <div class="stat-row"><span class="stat-key">Tables</span><span class="stat-val" id="sumTables">0</span></div>
-                      <div class="stat-row"><span class="stat-key">Columns</span><span class="stat-val" id="sumColumns">0</span></div>
-                      <div class="stat-row"><span class="stat-key">Measure</span><span class="stat-val" id="sumMeasures">0</span></div>
-                      <div class="stat-row"><span class="stat-key">Report pages</span><span class="stat-val" id="sumPages">0</span></div>
-                      <div class="stat-row"><span class="stat-key">Relationships</span><span class="stat-val" id="sumRelations">0</span></div>
-                    </div>
-                  </div>
-                </section>
-
-                <section class="panel" aria-labelledby="tsdPreviewTitle">
-                  <div class="panel-head"><h2 class="panel-title" id="tsdPreviewTitle">Document preview</h2></div>
-                  <div class="panel-body">
-                    <div class="empty" id="tsdPreviewEmpty" style="padding:12px 4px">
-                      <span class="empty-icon" aria-hidden="true">
-                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file-text"></use></svg>
-                      </span>
-                      <div class="empty-title">Not generated yet</div>
-                      <p class="empty-text">The TSD document is built from the extracted workbooks.</p>
-                    </div>
-                    <div id="tsdPreview" hidden="">
-                      <div class="stat-list">
-                        <div class="stat-row"><span class="stat-key">Sections</span><span class="stat-val" id="tsdStatSections">6</span></div>
-                        <div class="stat-row"><span class="stat-key">Report pages</span><span class="stat-val" id="tsdStatPages">-</span></div>
-                        <div class="stat-row"><span class="stat-key">Visuals</span><span class="stat-val" id="tsdStatVisuals">-</span></div>
-                        <div class="stat-row"><span class="stat-key">Tables</span><span class="stat-val" id="tsdStatTables">-</span></div>
-                        <div class="stat-row"><span class="stat-key">Measure</span><span class="stat-val" id="tsdStatMeasures">-</span></div>
-                        <div class="stat-row"><span class="stat-key">Remaining TODO</span><span class="stat-val" id="tsdStatTodos">-</span></div>
-                        <div class="stat-row" id="tsdShotRow" hidden><span class="stat-key">Screenshot Service</span><span class="stat-val" id="tsdShotVal">-</span></div>
-                      </div>
-                      <div class="note" style="margin-top:12px">
-                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-info"></use></svg>
-                        <span id="tsdTodoNote"><span>Empty manual context fields are marked</span> <strong>TODO</strong> <span>in draft mode.</span></span>
-                      </div>
-                      <button class="btn btn-sm btn-primary" id="previewOpenTsd" type="button" style="margin-top:12px">Open document</button>
-                    </div>
-                  </div>
-                </section>
-
-                <section class="panel" aria-labelledby="tsdChecklistTitle">
-                  <div class="panel-head"><h2 class="panel-title" id="tsdChecklistTitle">Checklist</h2></div>
-                  <div class="panel-body" style="gap:9px">
-                    <div class="row-inline"><span class="chip chip-idle" id="checkReport"><span class="dot"></span><span>Report workbook</span></span><span class="helper" id="checkReportText">not selected</span></div>
-                    <div class="row-inline"><span class="chip chip-idle" id="checkModel"><span class="dot"></span><span>Model workbook</span></span><span class="helper" id="checkModelText">optional</span></div>
-                    <div class="row-inline"><span class="chip chip-idle" id="checkTemplate"><span class="dot"></span>Template</span><span class="helper" id="checkTemplateText">checked during generation</span></div>
-                    <div class="row-inline"><span class="chip chip-idle" id="checkContext"><span class="dot"></span><span>Manual context</span></span><span class="helper" id="checkContextText">optional</span></div>
-                  </div>
-                </section>
-              </div>
+            <aside class="tsd-rail" aria-label="Process summary">
+              <section class="panel tsd-rail-card" id="tsdRailCard" aria-labelledby="tsdRailTitle">
+                <div class="panel-head">
+                  <h2 class="panel-title" id="tsdRailTitle">What will happen</h2>
+                  <div class="spacer"></div>
+                  <span class="chip chip-ok" id="tsdRailChip" hidden="">Done</span>
+                </div>
+                <div class="panel-body tsd-rail-body" id="tsdRailBody">
+                  <div id="tsdRailPlan"></div>
+                  <div id="tsdPreview" hidden=""></div>
+                </div>
+              </section>
             </aside>
+            <input id="outFolder" type="hidden" value="">
+            <input id="tsdOutFolder" type="hidden" value="">
           </div>
 
           <div id="advancedOptions" class="tsd-dialog-host">

@@ -2,12 +2,12 @@
 // dan dipanggil lewat hook supaya modul ini tidak bergantung pada UI dialog.
 
 import { api, apiReady } from "./api.js";
-import { fileMeta } from "./format.js";
 import { addLog } from "./jobs.js";
 import { state } from "./state.js";
 
 var hooks = {
-  browse: function () {}
+  browse: function () {},
+  changed: function () {}
 };
 
 export function configureFiles(next) {
@@ -22,12 +22,9 @@ export function parentDir(path) {
 
 export function renderOutputs(data) {
   state.outputs = data;
-  document.getElementById("outFolder").value = data.folder || "";
-  document.getElementById("metaReport").textContent = fileMeta(data.report);
-  document.getElementById("metaModel").textContent = fileMeta(data.model);
-  document.getElementById("openReport").disabled = !(data.report && data.report.exists);
-  document.getElementById("openModel").disabled = !(data.model && data.model.exists);
-  document.getElementById("openFolder").disabled = !data.exists;
+  var folder = document.getElementById("outFolder");
+  if (folder) folder.value = data.folder || "";
+  hooks.changed(data);
 }
 
 export function loadOutputs() {

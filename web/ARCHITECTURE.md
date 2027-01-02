@@ -121,10 +121,10 @@ Ekstraksi: `loadInstances`, `renderModelAvailability`, `loadWorkspaces`,
 `buildMetadataPayload`, `renderExtractResult`, `startExtractProgress`,
 `runExtraction`, `runAll`, `renderPipelineResult`, `screenshotTarget`,
 `renderScreenshotTarget`, `canRunAll`, `canExtract`, `hasReportWorkbook`,
-`renderRunAction`, `renderStepSummaries`, `isWorkbooksOnly`, `effectiveScope`,
-`syncDocumentPanels`, `autoFillReportName`.
+`renderRunAction`, `renderStepSummaries`, `renderTsdRail`, `isWorkbooksOnly`,
+`effectiveScope`, `syncDocumentPanels`, `autoFillReportName`.
 
-TSD: `tsdPayload`, `markChecklist`, `renderTsdState`, `loadTsdState`,
+TSD: `tsdPayload`, `renderTsdState`, `loadTsdState`, `renderTsdRail`,
 `inspectTsd`, `scheduleTsdInspect`, `startTsdProgress`, `renderTsdResult`,
 `runTsd`, `captureTsdScreenshots`, `clearTsdCache`, `openTsdDocument`,
 `openTsdFolder`, `loadTsdManual`, `saveTsdManualFile`, `tsdManualPath`,
