@@ -161,8 +161,8 @@ Helper node bersama: `clipLabel`, `lineageTypeName`, `nodeHue`,
 
 ## Peta `app.js` — pengaturan
 
-`renderSettings`, `showSettingsTab`, `openSettingsDrawer`, `closeSettingsDrawer`,
-`savePreference`, sign-in/sign-out (`/api/settings/sign-in`,
+`renderSettings`, `renderSidebarAuth`, `showSettingsTab`, `openSettingsDrawer`,
+`closeSettingsDrawer`, `savePreference`, sign-in/sign-out (`/api/settings/sign-in`,
 `/api/settings/sign-out`). Drawer `#settingsDrawer` dibuka lewat
 `#openSettingsBtn`; modul lain memanggil hook nav `openSettings()`.
 Pengaturan hanya berisi tab **Credentials** (akun 365, RLS default) dan
@@ -332,7 +332,9 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
   Summary/Item details/About berada di `.compare-extra-grid`.
 - Settings: drawer kanan `#settingsDrawer.tsd-drawer--settings` (tabs
   `#tab-kredensial`/`#tab-tampilan`, panel `#set-kredensial`/`#set-tampilan`,
-  judul `#titlePengaturan`, close `[data-settings-close]`).
+  judul `#titlePengaturan`, close `[data-settings-close]`). Footer sidebar
+  memuat `#sidebarAuthBtn` (`#sidebarAuthLabel`, `#sidebarAuthAccount`, dot
+  status); collapsed hanya menampilkan tombol bulat 32px.
 - Combo: `<select>` asli disembunyikan (`.combo-native`), tombol
   `.combo-button`, popup bersama `#comboPopup` + `#comboSearch` + `#comboList`.
 - Analisa: tabel `#analyzeTable`, tab `data-tab`, baris membawa

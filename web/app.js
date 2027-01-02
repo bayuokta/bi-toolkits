@@ -389,6 +389,28 @@ function savePreference(part, payload) {
     });
   }
 
+  function renderSidebarAuth(auth) {
+    var button = $("#sidebarAuthBtn");
+    if (!button) return;
+    var signedIn = Boolean(auth && auth.signed_in);
+    var account = String((auth && auth.account) || "").trim();
+    var label = signedIn ? "Signed in" : "Not signed in";
+    var detail = signedIn
+      ? (account || "Microsoft 365 account")
+      : "Click to sign in";
+    var title = signedIn
+      ? "Signed in" + (account ? " as " + account : "") + " — open Settings"
+      : "Not signed in — open Settings";
+    button.classList.toggle("is-signed-in", signedIn);
+    button.classList.toggle("is-signed-out", !signedIn);
+    button.title = title;
+    button.setAttribute("aria-label", title);
+    var labelEl = $("#sidebarAuthLabel");
+    if (labelEl) labelEl.textContent = label;
+    var accountEl = $("#sidebarAuthAccount");
+    if (accountEl) accountEl.textContent = detail;
+  }
+
   function renderSettings(data) {
     state.settings = data;
     state.applying = true;
@@ -407,6 +429,7 @@ function savePreference(part, payload) {
       data.auth.signed_in ? "ok" : (data.auth.tone === "warn" ? "warn" : "idle"),
       data.auth.signed_in ? "Signed in" : "Not signed in"
     );
+    renderSidebarAuth(data.auth);
     $("#signIn").disabled = data.auth.signed_in;
     $("#signOut").disabled = !data.auth.signed_in;
     $("#connResult").textContent = (data.auth.status);
@@ -1824,6 +1847,11 @@ function browseRow(name, target, isDir, selected) {
     }
     if ($("#openSettingsBtn")) {
       $("#openSettingsBtn").addEventListener("click", function () {
+        openSettingsDrawer(this);
+      });
+    }
+    if ($("#sidebarAuthBtn")) {
+      $("#sidebarAuthBtn").addEventListener("click", function () {
         openSettingsDrawer(this);
       });
     }

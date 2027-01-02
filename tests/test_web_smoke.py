@@ -925,6 +925,23 @@ class WebSmokeTests(unittest.TestCase):
         self.assertEqual(page.locator(".theme-card[data-language]").count(), 0)
         self.assertEqual(page.inner_text("#titlePengaturan").strip(), "Settings")
 
+    def test_sidebar_account_status_opens_settings_and_stays_in_collapsed_rail(self) -> None:
+        page = self.open_page()
+        self.assertTrue(page.is_visible("#sidebarAuthBtn"))
+        self.assertTrue(page.is_visible("#sidebarAuthLabel"))
+        self.assertIn("open Settings", page.get_attribute("#sidebarAuthBtn", "title"))
+        page.click("#sidebarAuthBtn")
+        self.assertTrue(page.is_visible("#settingsDrawer"))
+        page.click("#settingsDrawer [data-settings-close]")
+        self.assertFalse(page.is_visible("#settingsDrawer"))
+        page.click("#sidebarToggle")
+        self.assertTrue(page.is_visible("#sidebarAuthBtn"))
+        self.assertFalse(page.is_visible("#sidebarAuthLabel"))
+        self.assertTrue(page.is_hidden("#appVersion"))
+        self.assertIn("open Settings", page.get_attribute("#sidebarAuthBtn", "title"))
+        page.click("#sidebarAuthBtn")
+        self.assertTrue(page.is_visible("#settingsDrawer"))
+
     def test_analysis_view_without_credentials_shows_empty_state(self) -> None:
         page = self.open_page()
         self.show_view(page, "analisa")
