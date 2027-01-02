@@ -511,6 +511,12 @@ class WebSmokeTests(unittest.TestCase):
         self.assertFalse(page.is_visible("#tsdRailPlan"))
         self.assertEqual(page.text_content("#tsdRailTitle").strip(), "Result")
         self.assertTrue(page.is_visible("#tsdRailChip"))
+        self.assertEqual(
+            page.evaluate(
+                "() => getComputedStyle(document.querySelector('#tsdPreview')).gap"
+            ),
+            "12px",
+        )
         logs = page.evaluate(
             """async () => (await import('/js/core/state.js')).state.logs
                 .map((entry) => entry.text)"""

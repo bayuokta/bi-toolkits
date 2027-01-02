@@ -2153,6 +2153,8 @@ html[data-theme="light"] dialog.tsd-drawer::backdrop{ background:rgba(18,25,36,.
 
 /* -- Generate TSD rail ---------------------------------------------------- */
 .panel-body.tsd-rail-body{ gap:12px; }
+#tsdRailPlan,
+#tsdPreview{ display:flex; flex-direction:column; gap:12px; min-width:0; }
 .tsd-plan{ display:flex; flex-direction:column; gap:12px; }
 .tsd-plan-item{ display:flex; align-items:flex-start; gap:10px; }
 .tsd-plan-ico{
