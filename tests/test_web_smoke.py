@@ -939,6 +939,25 @@ class WebSmokeTests(unittest.TestCase):
         self.assertTrue(page.is_visible("#sidebarAuthBtn"))
         self.assertTrue(page.is_visible("#sidebarAuthLabel"))
         self.assertIn("open Settings", page.get_attribute("#sidebarAuthBtn", "title"))
+        page.wait_for_function(
+            "() => { var b = document.querySelector('#sidebarAuthBtn');"
+            " return b && (b.classList.contains('is-signed-in')"
+            " || b.classList.contains('is-signed-out')); }"
+        )
+        self.assertEqual(
+            page.evaluate(
+                "() => getComputedStyle(document.querySelector('#sidebarAuthBtn .side-auth-dot'), '::after').animationName"
+            ),
+            "sideAuthRadar",
+        )
+        page.evaluate("() => document.documentElement.classList.add('no-motion')")
+        self.assertEqual(
+            page.evaluate(
+                "() => getComputedStyle(document.querySelector('#sidebarAuthBtn .side-auth-dot'), '::after').animationName"
+            ),
+            "none",
+        )
+        page.evaluate("() => document.documentElement.classList.remove('no-motion')")
         page.click("#sidebarAuthBtn")
         self.assertTrue(page.is_visible("#settingsDrawer"))
         page.click("#settingsDrawer [data-settings-close]")

@@ -335,7 +335,9 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
   `#tab-kredensial`/`#tab-tampilan`, panel `#set-kredensial`/`#set-tampilan`,
   judul `#titlePengaturan`, close `[data-settings-close]`). Footer sidebar
   memuat `#sidebarAuthBtn` (`#sidebarAuthLabel`, `#sidebarAuthAccount`, dot
-  status); collapsed hanya menampilkan tombol bulat 32px.
+  status) dengan animasi radar pulse CSS pada `.side-auth-dot::before/::after`
+  (dimatikan oleh `html.no-motion`/`prefers-reduced-motion`); collapsed hanya
+  menampilkan tombol bulat 32px.
 - Combo: `<select>` asli disembunyikan (`.combo-native`), tombol
   `.combo-button`, popup bersama `#comboPopup` + `#comboSearch` + `#comboList`.
 - Analisa: tabel `#analyzeTable`, tab `data-tab`, baris membawa
