@@ -38,7 +38,6 @@ VIEWS = {
     "compare": "Compare model",
     "backup": "Backup and Restore",
     "partisi": "Semantic model partitions",
-    "pengaturan": "Settings",
 }
 
 
@@ -904,17 +903,24 @@ class WebSmokeTests(unittest.TestCase):
         """Pengaturan tinggal Credentials, Appearance, tanpa snapshot/catalog DB."""
 
         page = self.open_page()
-        self.show_view(page, "pengaturan")
+        page.click("#openSettingsBtn")
+        self.assertTrue(page.is_visible("#settingsDrawer"))
+        self.assertEqual(page.locator("#view-pengaturan").count(), 0)
         self.assertEqual(page.locator("#tab-katalog").count(), 0)
         self.assertEqual(page.locator("#set-katalog").count(), 0)
         self.assertEqual(page.locator("#snapshotSource").count(), 0)
         self.assertEqual(page.locator("#dbPath").count(), 0)
         self.assertTrue(page.is_visible("#tab-kredensial"))
         self.assertTrue(page.is_visible("#tab-tampilan"))
+        page.click("#tab-tampilan")
+        self.assertTrue(page.is_visible("#set-tampilan"))
+        self.assertFalse(page.is_visible("#set-kredensial"))
+        page.click("#settingsDrawer [data-settings-close]")
+        self.assertFalse(page.is_visible("#settingsDrawer"))
 
     def test_interface_is_english_only(self) -> None:
         page = self.open_page()
-        self.show_view(page, "pengaturan")
+        page.click("#openSettingsBtn")
         self.assertEqual(page.get_attribute("html", "lang"), "en")
         self.assertEqual(page.locator(".theme-card[data-language]").count(), 0)
         self.assertEqual(page.inner_text("#titlePengaturan").strip(), "Settings")

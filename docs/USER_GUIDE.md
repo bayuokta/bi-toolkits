@@ -272,7 +272,7 @@ Separate from this page, the **Model analysis** page has column/measure lineage 
 
 - **Microsoft 365 sign-in** is required for live workspace lists and Service actions.
 - **Outputs** default to `outputs\` beside the app/repository; if the folder is read-only, `%LOCALAPPDATA%\BI Tools\outputs`.
-- **Settings**: `data\settings.json` (or fallback under `%LOCALAPPDATA%\BI Tools\data`). Legacy QSettings values are migrated once on first run.
+- **Settings**: opens as a right-side drawer from the sidebar. Preferences live in `data\settings.json` (or fallback under `%LOCALAPPDATA%\BI Tools\data`). Legacy QSettings values are migrated once on first run.
 - **Console dock** shows job logs (SSE), server session logs, and UI action/error logs. **Verbose** reveals debug lines; token/secret/RLS fields are redacted.
 - Only one server instance runs at a time; launching again opens the existing server link.
 - Local API access is protected by a one-time bootstrap token exchanged for an `HttpOnly`, `SameSite=Strict` cookie. `Host` and `Origin` are validated; there is no CORS.

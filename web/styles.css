@@ -2095,18 +2095,12 @@ html[data-theme="light"] dialog.tsd-drawer::backdrop{ background:rgba(18,25,36,.
   .compare-extra-grid{ grid-template-columns:minmax(0,1fr); }
 }
 
-/* -- Settings redesign ---------------------------------------------------- */
-.settings-view{ max-width:860px; }
-.settings-sheet{
-  background:var(--surface); border:1px solid var(--border); border-radius:var(--r-lg);
-  overflow:hidden; box-shadow:0 1px 2px rgba(0,0,0,.12);
-}
+/* -- Settings drawer ----------------------------------------------------- */
 .tsd-settings-tabs{ flex:none; margin:0; padding:0 16px; background:var(--surface); border-bottom:1px solid var(--border); }
-.settings-sheet-body{ padding:16px; gap:16px; }
-.settings-sheet-body .tsd-dsec + .tsd-dsec{ padding-top:16px; border-top:1px solid var(--border); }
-.settings-sheet-body .theme-grid{ margin-top:2px; }
-.settings-sheet-body .row-actions{ flex-wrap:wrap; }
-.settings-sheet-body .tsd-actions-note{ flex:1 1 200px; min-width:0; }
+#settingsDrawer .tsd-dsec + .tsd-dsec{ padding-top:16px; border-top:1px solid var(--border); }
+#settingsDrawer .theme-grid{ margin-top:2px; }
+#settingsDrawer .row-actions{ flex-wrap:wrap; }
+#settingsDrawer .tsd-actions-note{ flex:1 1 200px; min-width:0; }
 @media (max-width:760px){
-  .settings-sheet-body .theme-grid{ grid-template-columns:minmax(0,1fr); }
+  #settingsDrawer .theme-grid{ grid-template-columns:minmax(0,1fr); }
 }

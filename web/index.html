@@ -106,7 +106,7 @@
           <span class="label">Backup and Restore</span>
         </button>
         <div class="nav-label">System</div>
-        <button class="nav-item" type="button" data-view="pengaturan" title="Settings">
+        <button class="nav-item" type="button" id="openSettingsBtn" aria-haspopup="dialog" aria-controls="settingsDrawer" title="Settings">
           <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sliders-horizontal"></use></svg>
           <span class="label">Settings</span>
         </button>
@@ -1563,136 +1563,6 @@
           </div>
         </section>
 
-        <section class="view settings-view" id="view-pengaturan" aria-labelledby="titlePengaturan" hidden="">
-          <div class="view-head">
-            <div>
-              <div class="view-eyebrow">System</div>
-              <h1 class="view-title" id="titlePengaturan" tabindex="-1">Settings</h1>
-              <p class="view-sub">Microsoft 365 account, defaults, and application appearance.</p>
-            </div>
-          </div>
-
-          <div class="settings-sheet">
-            <div class="tabs tsd-settings-tabs" role="tablist" aria-label="Settings sections">
-              <button role="tab" id="tab-kredensial" data-tab="kredensial" aria-controls="set-kredensial" aria-selected="true">Credentials</button>
-              <button role="tab" id="tab-tampilan" data-tab="tampilan" aria-controls="set-tampilan" aria-selected="false">Appearance</button>
-            </div>
-
-            <div id="set-kredensial" role="tabpanel" aria-labelledby="tab-kredensial" class="tsd-drawer-body settings-sheet-body">
-              <div class="tsd-dsec">
-                <div class="tsd-dsec-head">
-                  <span class="tsd-dsec-title">Microsoft 365 account</span>
-                  <span class="spacer"></span>
-                  <span class="chip chip-idle" id="authChip"><span class="dot"></span><span id="authChipText">Not signed in</span></span>
-                </div>
-                <p class="helper" id="authStatus">Not signed in.</p>
-                <div class="field">
-                  <label for="authTenant">Tenant (optional)</label>
-                  <input class="input mono" id="authTenant" type="text" autocomplete="off" placeholder="Tenant domain or GUID (optional)">
-                </div>
-                <div class="row-actions">
-                  <button class="btn btn-primary" id="signIn" type="button">Sign in</button>
-                  <button class="btn" id="signOut" type="button">Sign out</button>
-                  <span class="helper tsd-actions-note" id="connResult">Not tested in this session.</span>
-                </div>
-                <p class="helper" id="authAccount"></p>
-              </div>
-
-              <div class="tsd-dsec">
-                <div class="tsd-dsec-title">Default RLS</div>
-                <div class="field">
-                  <label for="rlsUsername">RLS default</label>
-                  <input class="input mono" id="rlsUsername" type="text" autocomplete="off" placeholder="RLS username (optional)">
-                </div>
-                <div class="field">
-                  <label for="rlsRoles">RLS roles</label>
-                  <input class="input mono" id="rlsRoles" type="text" autocomplete="off" placeholder="HO,Region">
-                </div>
-                <div class="row-actions">
-                  <button class="btn btn-primary" id="saveCreds" type="button">Save</button>
-                </div>
-              </div>
-
-              <div class="note">
-                <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-info"></use></svg>
-                <span>Sign in with your Microsoft 365 account. Tokens stay in process memory; XMLA uses the MSOLAP login dialog. Workspaces and reports are loaded live from Power BI REST.</span>
-              </div>
-            </div>
-
-            <div id="set-tampilan" role="tabpanel" aria-labelledby="tab-tampilan" class="tsd-drawer-body settings-sheet-body" hidden="">
-              <div class="tsd-dsec">
-                <div class="tsd-dsec-title">Theme</div>
-                <div class="theme-grid" role="radiogroup" aria-label="Display theme">
-                  <button class="theme-card" type="button" role="radio" data-theme="dark" aria-checked="true">
-                    <span class="theme-swatch">
-                      <span class="swatch-side"></span>
-                      <span class="swatch-body">
-                        <span class="swatch-line accent"></span>
-                        <span class="swatch-line"></span>
-                        <span class="swatch-line short"></span>
-                      </span>
-                    </span>
-                    <span class="theme-card-row">
-                      <span class="theme-card-name">Dark</span>
-                      <span class="theme-check" aria-hidden="true">
-                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"></use></svg>
-                      </span>
-                    </span>
-                    <span class="helper">For long sessions in a dim room.</span>
-                  </button>
-                  <button class="theme-card" type="button" role="radio" data-theme="light" aria-checked="false">
-                    <span class="theme-swatch is-light">
-                      <span class="swatch-side"></span>
-                      <span class="swatch-body">
-                        <span class="swatch-line accent"></span>
-                        <span class="swatch-line"></span>
-                        <span class="swatch-line short"></span>
-                      </span>
-                    </span>
-                    <span class="theme-card-row">
-                      <span class="theme-card-name">Light</span>
-                      <span class="theme-check" aria-hidden="true">
-                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"></use></svg>
-                      </span>
-                    </span>
-                    <span class="helper">For bright rooms and presentations.</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="tsd-dsec">
-                <div class="tsd-dsec-title">Local server</div>
-                <div class="field">
-                  <label for="serverUrl">Address</label>
-                  <div class="row-inline">
-                    <input class="input mono" id="serverUrl" type="text" readonly="" value="">
-                    <button class="btn btn-sm" type="button" id="copyServerUrl">Copy</button>
-                  </div>
-                </div>
-                <p class="helper" id="serverMeta">The server only listens on 127.0.0.1.</p>
-                <div class="row-actions">
-                  <button class="btn btn-sm" type="button" id="shutdownServer">Stop server</button>
-                  <span class="helper">Closing the console window also stops the server.</span>
-                </div>
-              </div>
-
-              <div class="tsd-dsec">
-                <div class="tsd-dsec-title">Interface</div>
-                <div class="tsd-checks">
-                  <label class="check"><input type="checkbox" id="motionToggle" checked=""> <span>Enable interface animations</span></label>
-                  <label class="check"><input type="checkbox" id="showConsole" checked=""> <span>Show the console log while a job runs</span></label>
-                  <label class="check"><input type="checkbox" id="checkUpdatesToggle" checked=""> <span>Check for updates on startup</span></label>
-                </div>
-                <div class="row-actions">
-                  <button class="btn btn-sm" id="checkUpdatesNow" type="button">Check now</button>
-                  <span class="helper" id="updateStatus">Not checked yet.</span>
-                </div>
-                <p class="helper">Theme is saved between sessions. Update checks use the public GitHub release page; nothing is installed automatically.</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
       </div>
 
       <div class="console console--dock" id="consoleDock" role="region" aria-label="Session console log">
@@ -1723,6 +1593,140 @@
     </main>
   </div>
 </div>
+
+<dialog class="tsd-drawer tsd-drawer--settings" id="settingsDrawer" aria-labelledby="titlePengaturan">
+  <div class="tsd-drawer-head">
+    <div>
+      <div class="view-eyebrow">System</div>
+      <h2 id="titlePengaturan">Settings</h2>
+      <p class="helper">Microsoft 365 account, defaults, and application appearance.</p>
+    </div>
+    <button type="button" class="btn btn-sm btn-icon" data-settings-close aria-label="Close settings">
+      <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-x"></use></svg>
+    </button>
+  </div>
+  <div class="tabs tsd-settings-tabs" role="tablist" aria-label="Settings sections">
+    <button role="tab" id="tab-kredensial" data-tab="kredensial" aria-controls="set-kredensial" aria-selected="true">Credentials</button>
+    <button role="tab" id="tab-tampilan" data-tab="tampilan" aria-controls="set-tampilan" aria-selected="false" tabindex="-1">Appearance</button>
+  </div>
+
+  <div id="set-kredensial" role="tabpanel" aria-labelledby="tab-kredensial" class="tsd-drawer-body">
+    <div class="tsd-dsec">
+      <div class="tsd-dsec-head">
+        <span class="tsd-dsec-title">Microsoft 365 account</span>
+        <span class="spacer"></span>
+        <span class="chip chip-idle" id="authChip"><span class="dot"></span><span id="authChipText">Not signed in</span></span>
+      </div>
+      <p class="helper" id="authStatus">Not signed in.</p>
+      <div class="field">
+        <label for="authTenant">Tenant (optional)</label>
+        <input class="input mono" id="authTenant" type="text" autocomplete="off" placeholder="Tenant domain or GUID (optional)">
+      </div>
+      <div class="row-actions">
+        <button class="btn btn-primary" id="signIn" type="button">Sign in</button>
+        <button class="btn" id="signOut" type="button">Sign out</button>
+        <span class="helper tsd-actions-note" id="connResult">Not tested in this session.</span>
+      </div>
+      <p class="helper" id="authAccount"></p>
+    </div>
+
+    <div class="tsd-dsec">
+      <div class="tsd-dsec-title">Default RLS</div>
+      <div class="field">
+        <label for="rlsUsername">RLS default</label>
+        <input class="input mono" id="rlsUsername" type="text" autocomplete="off" placeholder="RLS username (optional)">
+      </div>
+      <div class="field">
+        <label for="rlsRoles">RLS roles</label>
+        <input class="input mono" id="rlsRoles" type="text" autocomplete="off" placeholder="HO,Region">
+      </div>
+      <div class="row-actions">
+        <button class="btn btn-primary" id="saveCreds" type="button">Save</button>
+      </div>
+    </div>
+
+    <div class="note">
+      <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-info"></use></svg>
+      <span>Sign in with your Microsoft 365 account. Tokens stay in process memory; XMLA uses the MSOLAP login dialog. Workspaces and reports are loaded live from Power BI REST.</span>
+    </div>
+  </div>
+
+  <div id="set-tampilan" role="tabpanel" aria-labelledby="tab-tampilan" class="tsd-drawer-body" hidden="">
+    <div class="tsd-dsec">
+      <div class="tsd-dsec-title">Theme</div>
+      <div class="theme-grid" role="radiogroup" aria-label="Display theme">
+        <button class="theme-card" type="button" role="radio" data-theme="dark" aria-checked="true">
+          <span class="theme-swatch">
+            <span class="swatch-side"></span>
+            <span class="swatch-body">
+              <span class="swatch-line accent"></span>
+              <span class="swatch-line"></span>
+              <span class="swatch-line short"></span>
+            </span>
+          </span>
+          <span class="theme-card-row">
+            <span class="theme-card-name">Dark</span>
+            <span class="theme-check" aria-hidden="true">
+              <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"></use></svg>
+            </span>
+          </span>
+          <span class="helper">For long sessions in a dim room.</span>
+        </button>
+        <button class="theme-card" type="button" role="radio" data-theme="light" aria-checked="false">
+          <span class="theme-swatch is-light">
+            <span class="swatch-side"></span>
+            <span class="swatch-body">
+              <span class="swatch-line accent"></span>
+              <span class="swatch-line"></span>
+              <span class="swatch-line short"></span>
+            </span>
+          </span>
+          <span class="theme-card-row">
+            <span class="theme-card-name">Light</span>
+            <span class="theme-check" aria-hidden="true">
+              <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check"></use></svg>
+            </span>
+          </span>
+          <span class="helper">For bright rooms and presentations.</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="tsd-dsec">
+      <div class="tsd-dsec-title">Local server</div>
+      <div class="field">
+        <label for="serverUrl">Address</label>
+        <div class="row-inline">
+          <input class="input mono" id="serverUrl" type="text" readonly="" value="">
+          <button class="btn btn-sm" type="button" id="copyServerUrl">Copy</button>
+        </div>
+      </div>
+      <p class="helper" id="serverMeta">The server only listens on 127.0.0.1.</p>
+      <div class="row-actions">
+        <button class="btn btn-sm" type="button" id="shutdownServer">Stop server</button>
+        <span class="helper">Closing the console window also stops the server.</span>
+      </div>
+    </div>
+
+    <div class="tsd-dsec">
+      <div class="tsd-dsec-title">Interface</div>
+      <div class="tsd-checks">
+        <label class="check"><input type="checkbox" id="motionToggle" checked=""> <span>Enable interface animations</span></label>
+        <label class="check"><input type="checkbox" id="showConsole" checked=""> <span>Show the console log while a job runs</span></label>
+        <label class="check"><input type="checkbox" id="checkUpdatesToggle" checked=""> <span>Check for updates on startup</span></label>
+      </div>
+      <div class="row-actions">
+        <button class="btn btn-sm" id="checkUpdatesNow" type="button">Check now</button>
+        <span class="helper" id="updateStatus">Not checked yet.</span>
+      </div>
+      <p class="helper">Theme is saved between sessions. Update checks use the public GitHub release page; nothing is installed automatically.</p>
+    </div>
+  </div>
+
+  <div class="tsd-drawer-foot">
+    <button type="button" class="btn" data-settings-close>Done</button>
+  </div>
+</dialog>
 
 <dialog class="dialog" id="compareOptionsDialog" aria-labelledby="compareOptionsTitle">
   <div class="dialog-head">

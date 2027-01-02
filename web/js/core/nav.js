@@ -11,11 +11,16 @@ var hooks = {
   compare: function () {},
   backup: function () {},
   tableSources: function () {},
-  lineage: function () {}
+  lineage: function () {},
+  settings: function () {}
 };
 
 export function configureNav(next) {
   hooks = Object.assign({}, hooks, next || {});
+}
+
+export function openSettings() {
+  hooks.settings();
 }
 
 export function tsdAvailable() {

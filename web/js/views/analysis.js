@@ -7,7 +7,7 @@ import { state } from "../core/state.js";
 import { api, apiReady } from "../core/api.js";
 import { toast, setChip } from "../core/ui.js";
 import { addLog, startJob, reportError } from "../core/jobs.js";
-import { showView } from "../core/nav.js";
+import { openSettings } from "../core/nav.js";
 export {
   analysisIsOpen,
   analysisNote,
@@ -743,7 +743,7 @@ import {
       if (action === "model-details") analysisOpenModelDetails();
       else if (action === "model-copy") analysisCopyModelName();
       else if (action === "model-rerun") analysisRun();
-      else showView("pengaturan");
+      else openSettings();
       return;
     }
     if (action === "export-lineage-svg" || action === "export-lineage-png") {

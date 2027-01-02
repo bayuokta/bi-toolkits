@@ -258,13 +258,33 @@ function setSource(source) {
   }
 
 
+  var settingsUi = { tab: "", opener: null };
+
   function showSettingsTab(name) {
-    $$("#view-pengaturan .tabs [role='tab']").forEach(function (tab) {
-      tab.setAttribute("aria-selected", tab.dataset.tab === name ? "true" : "false");
+    var tabs = $$("#settingsDrawer .tabs [role='tab']");
+    if (!name && tabs.length) name = tabs[0].dataset.tab;
+    settingsUi.tab = name || "";
+    tabs.forEach(function (tab) {
+      var active = tab.dataset.tab === settingsUi.tab;
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+      tab.tabIndex = active ? 0 : -1;
     });
-    $$("[role='tabpanel']", $("#view-pengaturan")).forEach(function (panel) {
-      panel.hidden = panel.id !== "set-" + name;
+    $$("[role='tabpanel']", $("#settingsDrawer")).forEach(function (panel) {
+      panel.hidden = panel.id !== "set-" + settingsUi.tab;
     });
+  }
+
+  function openSettingsDrawer(opener) {
+    var dialog = $("#settingsDrawer");
+    if (!dialog) return;
+    if (opener) settingsUi.opener = opener;
+    showSettingsTab(settingsUi.tab);
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function closeSettingsDrawer() {
+    var dialog = $("#settingsDrawer");
+    if (dialog && dialog.open) dialog.close();
   }
 
   // -- integrasi server lokal -------------------------------------------
@@ -1778,10 +1798,47 @@ function browseRow(name, target, isDir, selected) {
       analysisSetTab(tabs[index].getAttribute("data-analysis-tab"));
     });
 
-    $$("#view-pengaturan .tabs [role='tab']").forEach(function (tab) {
+    $$("#settingsDrawer .tabs [role='tab']").forEach(function (tab) {
       tab.addEventListener("click", function () {
         showSettingsTab(tab.dataset.tab);
       });
+    });
+    var settingsTablist = $("#settingsDrawer .tabs[role='tablist']");
+    if (settingsTablist) {
+      settingsTablist.addEventListener("keydown", function (event) {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        var tabs = $$("#settingsDrawer .tabs [role='tab']");
+        var index = tabs.indexOf(document.activeElement);
+        if (index < 0) {
+          index = tabs.findIndex(function (tab) {
+            return tab.dataset.tab === settingsUi.tab;
+          });
+        }
+        var delta = event.key === "ArrowRight" ? 1 : -1;
+        var next = tabs[(index + delta + tabs.length) % tabs.length];
+        if (!next) return;
+        showSettingsTab(next.dataset.tab);
+        next.focus();
+      });
+    }
+    if ($("#openSettingsBtn")) {
+      $("#openSettingsBtn").addEventListener("click", function () {
+        openSettingsDrawer(this);
+      });
+    }
+    if ($("#settingsDrawer")) {
+      $("#settingsDrawer").addEventListener("click", function (event) {
+        if (event.target === event.currentTarget) closeSettingsDrawer();
+      });
+      $("#settingsDrawer").addEventListener("close", function () {
+        if (settingsUi.opener && document.contains(settingsUi.opener)) {
+          settingsUi.opener.focus();
+        }
+      });
+    }
+    $$("[data-settings-close]").forEach(function (button) {
+      button.addEventListener("click", closeSettingsDrawer);
     });
 
     $("#signIn").addEventListener("click", function () {
@@ -1920,7 +1977,8 @@ configureNav({
   compare: compareLoadState,
   backup: backupLoadState,
   tableSources: tableSourcesInit,
-  lineage: lineageInit
+  lineage: lineageInit,
+  settings: openSettingsDrawer
 });
 configureJobs({
   inspectTsd: inspectTsd,

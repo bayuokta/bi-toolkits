@@ -95,7 +95,8 @@ Cari dengan `grep "function <nama>("`.
 
 `showView`, `applyWorkflowPhases`, `scrollToPhase`, `setSource`,
 `applyTheme`,
-`applyMotion`, `applySidebar`, `showSettingsTab`, `savePreference`,
+`applyMotion`, `applySidebar`, `showSettingsTab`, `openSettingsDrawer`,
+`closeSettingsDrawer`, `savePreference`,
 `loadSystem`, `loadSettings`, `renderSettings`, `loadUpdateCheck`,
 `renderUpdateState`, `loadOutputs`, `renderOutputs`, `openOutput`,
 `revealOutputFolder`.
@@ -160,8 +161,10 @@ Helper node bersama: `clipLabel`, `lineageTypeName`, `nodeHue`,
 
 ## Peta `app.js` — pengaturan
 
-`renderSettings`, `showSettingsTab`, `savePreference`,
-sign-in/sign-out (`/api/settings/sign-in`, `/api/settings/sign-out`).
+`renderSettings`, `showSettingsTab`, `openSettingsDrawer`, `closeSettingsDrawer`,
+`savePreference`, sign-in/sign-out (`/api/settings/sign-in`,
+`/api/settings/sign-out`). Drawer `#settingsDrawer` dibuka lewat
+`#openSettingsBtn`; modul lain memanggil hook nav `openSettings()`.
 Pengaturan hanya berisi tab **Credentials** (akun 365, RLS default) dan
 **Appearance** (tema, server lokal, console, update check); tidak ada tab
 Catalog/snapshot/path dan tidak ada job admin.
@@ -317,7 +320,8 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
 ## Konvensi DOM
 
 - View: `#view-ekstraksi`, `#view-analisa`, `#view-table-sources`, `#view-lineage`,
-  `#view-partisi`, `#view-pengaturan`; navigasi `data-view`.
+  `#view-partisi`; navigasi `data-view`. Settings bukan view: drawer
+  `#settingsDrawer` dibuka dari `#openSettingsBtn`.
 - Alur TSD: `#metaSteps` (tiga tahap `extract`/`shots`/`document`),
   `#tsdLock`, `#runExtractLabel`, `#shotTarget`, `#shotEnabled` (Step 2),
   `#extractionOnly`/`#scopeRow` (Workbooks only), `#advancedOptions`
@@ -326,8 +330,9 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
   `#goTsd`, `#doneToTsd`, atau `#backToExtract`.
 - Compare: panel utama full-width; `#compareOptionsDialog` tetap read-only;
   Summary/Item details/About berada di `.compare-extra-grid`.
-- Pengaturan: view `#view-pengaturan` dengan `.settings-sheet` (tabs
-  `#tab-kredensial`/`#tab-tampilan`, panel `#set-kredensial`/`#set-tampilan`).
+- Settings: drawer kanan `#settingsDrawer.tsd-drawer--settings` (tabs
+  `#tab-kredensial`/`#tab-tampilan`, panel `#set-kredensial`/`#set-tampilan`,
+  judul `#titlePengaturan`, close `[data-settings-close]`).
 - Combo: `<select>` asli disembunyikan (`.combo-native`), tombol
   `.combo-button`, popup bersama `#comboPopup` + `#comboSearch` + `#comboList`.
 - Analisa: tabel `#analyzeTable`, tab `data-tab`, baris membawa
