@@ -486,6 +486,59 @@ function syncDocumentPanels() {
     return Boolean(checklist.report);
   }
 
+  function selectedText(id) {
+    var select = $("#" + id);
+    if (!select || select.selectedIndex < 0) return "";
+    var option = select.options[select.selectedIndex];
+    return option ? String(option.textContent || "").trim() : "";
+  }
+
+  function renderStepSummaries() {
+    var workbooksOnly = isWorkbooksOnly() || state.batchMode;
+    var summary1 = $("#tsdStep1Summary");
+    if (summary1) {
+      if (state.batchMode) {
+        var selected = batchSelectedIds().length;
+        summary1.textContent = selected
+          ? "Extract workbooks for " + fmtInt(selected) + " selected reports."
+          : "Choose at least two reports from one dataset.";
+      } else if (workbooksOnly) {
+        summary1.textContent = "Extract workbooks only from the selected source.";
+      } else {
+        summary1.textContent = state.source === "desktop"
+          ? "Extract report and semantic model metadata from the local .pbix source."
+          : "Extract report and semantic model metadata from the selected Service source.";
+      }
+    }
+    var summary2 = $("#tsdStep2Summary");
+    if (summary2) {
+      if (state.source !== "service") {
+        summary2.textContent = "Screenshots are available only from Power BI Service.";
+      } else if (workbooksOnly) {
+        summary2.textContent = "Skipped for workbooks-only runs.";
+      } else if ($("#shotEnabled") && !$("#shotEnabled").checked) {
+        summary2.textContent = "Screenshots are not included in this run.";
+      } else {
+        var reportName = selectedText("serviceReport");
+        summary2.textContent = reportName
+          ? "Capture pages and visuals (" + reportName + ")."
+          : "Choose a report in Source to enable screenshots.";
+      }
+    }
+    var summary3 = $("#tsdStep3Summary");
+    if (summary3) {
+      if (workbooksOnly) {
+        summary3.textContent = "Skipped for workbooks-only runs.";
+      } else {
+        var fileName = ($("#tsdFileName") && $("#tsdFileName").value.trim()) ||
+          "the TSD document";
+        var draft = $("#tsdDraft") && $("#tsdDraft").checked;
+        summary3.textContent = "Render " + fileName +
+          (draft ? " in draft mode (empty fields become TODO)." : " without draft mode.");
+      }
+    }
+  }
+
   export function renderRunAction() {
     var workbooksOnly = isWorkbooksOnly() || state.batchMode;
     var label = $("#runExtractLabel");
@@ -516,6 +569,7 @@ function syncDocumentPanels() {
     if ($("#runTsd")) $("#runTsd").hidden = workbooksOnly || !hasReportWorkbook();
     syncDocumentPanels();
     renderScreenshotTarget();
+    renderStepSummaries();
     applyWorkflowPhases();
   }
 

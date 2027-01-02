@@ -128,63 +128,40 @@
       <div class="view-scroll" id="viewScroll">
 
         <section class="view" id="view-ekstraksi" aria-labelledby="titleEkstraksi" hidden="">
-          <div class="view-head">
+          <div class="view-head tsd-head">
             <div>
               <div class="view-eyebrow">Workflow · document</div>
               <h1 class="view-title" id="titleEkstraksi" tabindex="-1">Generate TSD</h1>
               <p class="view-sub">One run extracts the report and semantic model metadata, captures screenshots when available, and renders the TSD document.</p>
             </div>
-            <div class="view-actions">
-              <label class="check view-action-check" id="shotQuickRow" title="Capture page, visual, and mobile screenshots from Power BI Service">
-                <input type="checkbox" id="shotEnabled" checked="">
-                <span>Capture screenshots</span>
-              </label>
-              <button class="btn" id="runTsd" type="button" hidden="">
-                <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-file"></use></svg>
-                <span>Rebuild document</span>
-              </button>
+            <div class="view-actions tsd-head-actions">
+              <div class="tsd-menu-wrap">
+                <button type="button" class="btn btn-icon" id="tsdMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="tsdMoreMenu" aria-label="More actions" title="More actions">
+                  <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+                </button>
+                <div class="tsd-menu" id="tsdMoreMenu" role="menu" aria-labelledby="tsdMoreBtn" hidden>
+                  <button type="button" role="menuitem" id="runTsd" hidden>
+                    <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-file"></use></svg>
+                    Rebuild document
+                  </button>
+                  <button type="button" role="menuitem" id="tsdMenuOpenFolder">
+                    <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-folder"></use></svg>
+                    Open output folder
+                  </button>
+                </div>
+              </div>
               <button class="btn btn-primary" id="runExtract" type="button">
-                <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><use href="#i-play"></use></svg>
+                <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-play"></use></svg>
                 <span id="runExtractLabel">Generate TSD</span>
               </button>
             </div>
           </div>
 
-          <ol class="meta-steps" id="metaSteps" aria-label="Workflow phases">
-            <li>
-              <button class="meta-step is-active" type="button" data-meta-step="extract" aria-current="step">
-                <span class="meta-step-num" aria-hidden="true">1</span>
-                <span class="meta-step-text">
-                  <span class="meta-step-title">Report &amp; model</span>
-                  <span class="meta-step-state" id="phaseStateExtract">Not run yet</span>
-                </span>
-              </button>
-            </li>
-            <li>
-              <button class="meta-step" type="button" data-meta-step="shots">
-                <span class="meta-step-num" aria-hidden="true">2</span>
-                <span class="meta-step-text">
-                  <span class="meta-step-title">Screenshots</span>
-                  <span class="meta-step-state" id="phaseStateShots">Service only</span>
-                </span>
-              </button>
-            </li>
-            <li>
-              <button class="meta-step" type="button" data-meta-step="document">
-                <span class="meta-step-num" aria-hidden="true">3</span>
-                <span class="meta-step-text">
-                  <span class="meta-step-title">TSD document</span>
-                  <span class="meta-step-state" id="phaseStateDoc">Not generated yet</span>
-                </span>
-              </button>
-            </li>
-          </ol>
-
-          <div class="layout-split">
-            <div class="od-stack" style="--od-gap:16px">
-              <div class="panel" id="sourcePanel">
+          <div class="tsd-layout">
+            <div class="tsd-main">
+              <section class="panel" id="sourcePanel" aria-labelledby="tsdSourceTitle">
                 <div class="panel-head">
-                  <span class="panel-title">Source</span>
+                  <h2 class="panel-title" id="tsdSourceTitle">Source</h2>
                   <div class="spacer"></div>
                   <div class="segmented" role="group" aria-label="Metadata source">
                     <button type="button" id="srcBtnService" aria-pressed="true">Service</button>
@@ -192,39 +169,47 @@
                   </div>
                 </div>
                 <div class="panel-body">
-                  <div id="paneDesktop" hidden="">
-                    <div class="form-row">
-                      <label for="pbixPath">.pbix file</label>
-                      <input class="input mono" id="pbixPath" type="text" readonly="" placeholder="Choose the source .pbix file">
-                      <button class="btn btn-sm" type="button" id="pickPbix">Choose…</button>
-                    </div>
-                    <p class="helper" id="pbixKind">Choose the source .pbix file.</p>
-                    <div class="form-row">
-                      <label for="desktopInstance">Desktop instance</label>
-                      <div class="select">
-                        <select id="desktopInstance">
-                          <option>No open instance</option>
-                          <option>PBIDesktop · Sales Performance.pbix</option>
-                        </select>
-                      </div>
-                    </div>
-                    <p class="helper" id="instanceHint">Open the .pbix/.pbip file first; the instance list refreshes when you open this list.</p>
-                  </div>
-
                   <div id="paneService">
-                    <div class="form-row">
-                      <label for="modelWorkspace">Model workspace</label>
-                      <div class="select">
-                        <select id="modelWorkspace">
-                          <option value="">Loading catalog…</option>
-                        </select>
+                    <div class="form-grid">
+                      <div class="field">
+                        <label for="modelWorkspace">Model workspace</label>
+                        <div class="select">
+                          <select id="modelWorkspace">
+                            <option value="">Loading catalog.</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label for="catalog">Catalog</label>
+                        <div class="select">
+                          <select id="catalog">
+                            <option value="">Choose a dataset.</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label for="reportWorkspace">Report workspace</label>
+                        <div class="select">
+                          <select id="reportWorkspace">
+                            <option value="">Loading catalog.</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label for="serviceReport">Report</label>
+                        <div class="select">
+                          <select id="serviceReport">
+                            <option value="">Choose a report.</option>
+                          </select>
+                        </div>
                       </div>
                     </div>
                     <p class="helper" id="workspaceHint"></p>
+                    <p class="helper" id="reportHint"></p>
                     <details class="form-advanced" id="advancedConnection">
                       <summary>Connection details</summary>
                       <div class="advanced-body">
-                        <div class="form-row">
+                        <div class="field">
                           <label for="xmlaEndpoint">Endpoint XMLA</label>
                           <div class="input-with-info">
                             <input class="input mono" id="xmlaEndpoint" type="text" readonly="" placeholder="Derived from the model workspace" aria-describedby="xmlaEndpointHelp">
@@ -234,38 +219,55 @@
                         </div>
                       </div>
                     </details>
-                    <div class="form-row">
-                      <label for="catalog">Catalog</label>
-                      <div class="select">
-                        <select id="catalog">
-                          <option value="">Choose a dataset…</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div class="form-row">
-                      <label for="reportWorkspace">Report workspace</label>
-                      <div class="select">
-                        <select id="reportWorkspace">
-                          <option value="">Loading catalog…</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div class="form-row">
-                      <label for="serviceReport">Report</label>
-                      <div class="select">
-                        <select id="serviceReport">
-                          <option value="">Choose a report…</option>
-                        </select>
-                      </div>
-                    </div>
-                    <p class="helper" id="reportHint"></p>
                   </div>
 
-                  <details class="form-advanced" id="advancedWorkbooks">
-                    <summary>Workbooks only</summary>
-                    <div class="advanced-body">
+                  <div id="paneDesktop" hidden="">
+                    <div class="form-grid">
+                      <div class="field">
+                        <label for="pbixPath">.pbix file</label>
+                        <div class="row-inline">
+                          <input class="input mono" id="pbixPath" type="text" readonly="" placeholder="Choose the source .pbix file">
+                          <button class="btn btn-sm" type="button" id="pickPbix">Choose.</button>
+                        </div>
+                        <p class="helper" id="pbixKind">Choose the source .pbix file.</p>
+                      </div>
+                      <div class="field">
+                        <label for="desktopInstance">Desktop instance</label>
+                        <div class="select">
+                          <select id="desktopInstance">
+                            <option>No open instance</option>
+                            <option>PBIDesktop · Sales Performance.pbix</option>
+                          </select>
+                        </div>
+                        <p class="helper" id="instanceHint">Open the .pbix/.pbip file first; the instance list refreshes when you open this list.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="panel" id="stepsPanel" aria-labelledby="tsdStepsTitle">
+                <div class="panel-head">
+                  <h2 class="panel-title" id="tsdStepsTitle">Steps</h2>
+                  <div class="spacer"></div>
+                  <span class="helper">One button, three stages</span>
+                </div>
+                <ol class="tsd-steps" id="metaSteps" aria-label="Generate TSD phases">
+                  <li class="tsd-step" id="tsdStep1">
+                    <button class="tsd-step-main meta-step" type="button" data-meta-step="extract" aria-current="step">
+                      <span class="tsd-step-num" aria-hidden="true">1</span>
+                      <span class="tsd-step-body">
+                        <span class="tsd-step-title">Extract metadata</span>
+                        <span class="tsd-step-summary" id="tsdStep1Summary">Extract report and semantic model metadata.</span>
+                        <span class="meta-step-state" id="phaseStateExtract">Not run yet</span>
+                      </span>
+                    </button>
+                    <div class="tsd-step-side">
+                      <button type="button" class="btn btn-sm" id="tsdEditSourceBtn">Edit source</button>
+                    </div>
+                    <div class="tsd-step-options" id="advancedWorkbooks">
                       <label class="check"><input type="checkbox" id="extractionOnly"> <span>Extract workbooks only (no document or screenshots)</span></label>
-                      <div class="form-row" id="scopeRow" hidden="">
+                      <div class="field" id="scopeRow" hidden="">
                         <label for="scope">Extraction scope</label>
                         <div class="select">
                           <select id="scope">
@@ -275,68 +277,47 @@
                           </select>
                         </div>
                       </div>
-                      <div class="form-row">
-                        <label class="check"><input type="checkbox" id="batchMode"> <span>Extract several reports</span></label>
-                      </div>
-                      <div class="form-row" id="batchRow" hidden="">
-                        <label>Reports in this batch</label>
+                      <label class="check"><input type="checkbox" id="batchMode"> <span>Extract several reports</span></label>
+                      <div class="tsd-batch" id="batchRow" hidden="">
+                        <span class="tsd-field-label">Reports in this batch</span>
                         <div class="batch-list" id="batchReports"></div>
                         <p class="helper" id="batchHint"></p>
                       </div>
                     </div>
-                  </details>
-                </div>
-              </div>
-
-              <div class="panel">
-                <div class="panel-head">
-                  <span class="panel-title">Output</span>
-                  <div class="spacer"></div>
-                  <span class="chip chip-idle" id="outputState"><span class="dot"></span><span>Not run yet</span></span>
-                </div>
-                <div class="panel-body">
-                  <div class="form-row">
-                    <label for="outFolder">Output folder</label>
-                    <input class="input mono" id="outFolder" type="text" readonly="" placeholder="Metadata output folder">
-                    <button class="btn btn-sm" type="button" id="pickFolder">Choose…</button>
-                  </div>
-                  <input id="tsdOutFolder" type="hidden" value="">
-                  <div class="file-list">
-                    <div class="file-row">
-                      <span class="file-icon" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><use href="#i-file-spreadsheet"></use></svg></span>
-                      <div>
-                        <div class="file-name">Report_Metadata.xlsx</div>
-                        <div class="file-meta" id="metaReport">Not created</div>
-                      </div>
-                      <button class="btn btn-sm" id="openReport" type="button" disabled="">Open</button>
-                    </div>
-                    <div class="file-row">
-                      <span class="file-icon" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><use href="#i-file-spreadsheet"></use></svg></span>
-                      <div>
-                        <div class="file-name">Semantic_Model_Metadata.xlsx</div>
-                        <div class="file-meta" id="metaModel">Not created</div>
-                      </div>
-                      <button class="btn btn-sm" id="openModel" type="button" disabled="">Open</button>
-                    </div>
-                    <div class="file-row">
-                      <span class="file-icon" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file-code"></use></svg></span>
-                      <div>
-                        <div class="file-name">TSD_Report.html</div>
-                        <div class="file-meta" id="metaTsd">Not created</div>
-                      </div>
-                      <button class="btn btn-sm" id="openTsd" type="button" disabled="">Open</button>
-                    </div>
-                  </div>
-                  <p class="helper" id="tsdOutputState">No TSD document yet.</p>
-                  <div class="row-actions">
-                    <button class="btn btn-sm" id="openFolder" type="button" disabled="">
-                      <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><use href="#i-folder"></use></svg>
-                      <span>Open folder</span>
+                  </li>
+                  <li class="tsd-step" id="tsdStep2">
+                    <button class="tsd-step-main meta-step" type="button" data-meta-step="shots">
+                      <span class="tsd-step-num" aria-hidden="true">2</span>
+                      <span class="tsd-step-body">
+                        <span class="tsd-step-title">Screenshots</span>
+                        <span class="tsd-step-summary" id="tsdStep2Summary">Capture pages and visuals from the selected Service report.</span>
+                        <span class="meta-step-state" id="phaseStateShots">Service only</span>
+                        <span class="helper tsd-step-target" id="shotTarget">Choose a report in Source to enable screenshots.</span>
+                      </span>
                     </button>
-                    <span class="helper">Workbooks and the TSD document use this folder.</span>
-                  </div>
-                </div>
-              </div>
+                    <div class="tsd-step-side">
+                      <span class="chip chip-idle" id="shotChip"><span class="dot"></span><span>Inactive</span></span>
+                      <label class="tsd-switch-label" id="shotQuickRow" title="Capture page, visual, and mobile screenshots from Power BI Service">
+                        <input type="checkbox" id="shotEnabled" class="tsd-switch-input" checked="" aria-label="Capture screenshots">
+                      </label>
+                      <button type="button" class="btn btn-sm" id="tsdShotSettingsBtn">Settings</button>
+                    </div>
+                  </li>
+                  <li class="tsd-step" id="tsdStep3">
+                    <button class="tsd-step-main meta-step" type="button" data-meta-step="document">
+                      <span class="tsd-step-num" aria-hidden="true">3</span>
+                      <span class="tsd-step-body">
+                        <span class="tsd-step-title">TSD document</span>
+                        <span class="tsd-step-summary" id="tsdStep3Summary">Render the document from the extracted workbooks.</span>
+                        <span class="meta-step-state" id="phaseStateDoc">Not generated yet</span>
+                      </span>
+                    </button>
+                    <div class="tsd-step-side">
+                      <button type="button" class="btn btn-sm" id="tsdDocSettingsBtn">Settings</button>
+                    </div>
+                  </li>
+                </ol>
+              </section>
 
               <div class="panel meta-lock" id="tsdLock" hidden="">
                 <div class="panel-body meta-lock-body">
@@ -345,144 +326,18 @@
                   </span>
                   <div>
                     <div class="meta-lock-title">Workbooks only</div>
-                    <p class="helper">The document and screenshots are skipped. Clear the option in Advanced to generate a TSD.</p>
+                    <p class="helper">The document and screenshots are skipped. Clear the option in Step 1 to generate a TSD.</p>
                   </div>
                 </div>
               </div>
 
-              <details class="panel advanced-panel" id="advancedOptions">
-                <summary class="advanced-summary">
-                  <span>Advanced options</span>
-                  <span class="helper">Document, manual context, screenshot detail</span>
-                </summary>
-                <div class="panel-body advanced-body">
-                  <div class="advanced-group" id="documentPanel">
-                    <div class="advanced-group-head">
-                      <span class="advanced-group-title">Document options</span>
-                      <span class="chip chip-idle">Optional</span>
-                    </div>
-                    <div class="form-grid">
-                      <div class="field">
-                        <label for="reportName">Report name</label>
-                        <input class="input" id="reportName" type="text" placeholder="Report name for the document title">
-                      </div>
-                      <div class="field">
-                        <label for="docDate">Document date</label>
-                        <input class="input" id="docDate" type="date">
-                      </div>
-                    </div>
-                    <div class="form-row">
-                      <label for="tsdFileName">File name</label>
-                      <input class="input mono" id="tsdFileName" type="text" placeholder="Automatic from the report name">
-                    </div>
-                    <div class="form-row">
-                      <label for="template">Template</label>
-                      <input class="input mono" id="template" type="text" value="templates/tsd.template.html" readonly="">
-                      <button class="btn btn-sm" type="button" id="pickTemplate">Choose…</button>
-                    </div>
-                    <div class="check-row" style="padding-left:160px">
-                      <label class="check"><input type="checkbox" id="tsdDraft" checked=""> <span>Draft mode (empty fields become TODO)</span></label>
-                      <label class="check"><input type="checkbox" id="tsdExpandAll"> <span>Expand all panels</span></label>
-                    </div>
-                    <div class="form-row">
-                      <label for="contextJson">Manual context</label>
-                      <input class="input mono" id="contextJson" type="text" readonly="" placeholder="TSD_&lt;report name&gt;.json (automatic)">
-                      <button class="btn btn-sm" type="button" id="pickContext">Choose…</button>
-                    </div>
-                    <div class="row-actions">
-                      <button class="btn btn-sm" id="loadContext" type="button">Load</button>
-                      <button class="btn btn-sm" id="saveContext" type="button">Save</button>
-                      <button class="btn btn-sm" id="editContext" type="button">Edit JSON…</button>
-                      <span class="helper" id="contextStatus">Not created yet · uses the output name automatically.</span>
-                    </div>
-                    <details class="form-advanced">
-                      <summary>Document source (advanced)</summary>
-                      <div class="form-row">
-                        <label for="reportWorkbook">Report workbook</label>
-                        <input class="input mono" id="reportWorkbook" type="text" readonly="" placeholder="Choose Report_Metadata.xlsx">
-                        <button class="btn btn-sm" type="button" id="pickReportWorkbook">Choose…</button>
-                      </div>
-                      <p class="helper form-note" id="reportWorkbookStatus">No workbook selected yet.</p>
-                      <div class="form-row">
-                        <label for="modelWorkbook">Model workbook</label>
-                        <input class="input mono" id="modelWorkbook" type="text" readonly="" placeholder="Choose Semantic_Model_Metadata.xlsx (optional)">
-                        <button class="btn btn-sm" type="button" id="pickModelWorkbook">Choose…</button>
-                      </div>
-                      <p class="helper form-note" id="modelWorkbookStatus">The model section shows an empty state when omitted.</p>
-                    </details>
-                  </div>
-
-                  <div class="advanced-group" id="shotPanel">
-                    <div class="advanced-group-head">
-                      <span class="advanced-group-title">Screenshot options</span>
-                      <span class="chip chip-idle" id="shotChip"><span class="dot"></span><span>Inactive</span></span>
-                    </div>
-                    <p class="helper" id="shotTarget">Choose a report in Source to enable screenshots.</p>
-                    <div class="row-inline" style="justify-content:flex-start;gap:10px;flex-wrap:wrap">
-                      <label class="check"><input type="checkbox" id="shotDatasetRls" checked> <span>Dataset uses RLS</span></label>
-                      <span class="chip chip-idle" id="shotRlsChip"><span class="dot"></span><span>Checking…</span></span>
-                    </div>
-                    <p class="helper" id="shotRlsStatus">Checking RLS status…</p>
-                    <div class="form-grid" id="shotRlsFields">
-                      <div class="field">
-                        <label for="shotRlsUser">RLS username</label>
-                        <input class="input mono" id="shotRlsUser" type="text" placeholder="Uses the signed-in account">
-                      </div>
-                      <div class="field" id="shotRlsRolesField">
-                        <label for="shotRlsRoles">RLS roles</label>
-                        <input class="input mono" id="shotRlsRoles" type="text" placeholder="HO,Region">
-                      </div>
-                    </div>
-                    <div class="form-grid">
-                      <div class="field">
-                        <label for="shotScope">Scope</label>
-                        <div class="select">
-                          <select id="shotScope">
-                            <option value="both">Page + visual</option>
-                            <option value="pages">Pages only</option>
-                            <option value="visuals">Visuals only</option>
-                          </select>
-                        </div>
-                      </div>
-                      <div class="field">
-                        <label for="shotScale">Scale</label>
-                        <div class="select">
-                          <select id="shotScale">
-                            <option value="1">1x (standard)</option>
-                            <option value="2" selected>2x (sharper)</option>
-                            <option value="3">3x (maximum)</option>
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-                    <div class="check-row" style="flex-direction:column;gap:9px;align-items:flex-start">
-                      <label class="check"><input type="checkbox" id="shotMobile" checked> <span>Include mobile layout in 2.2.7.2 (when the report has a phone layout)</span></label>
-                      <label class="check"><input type="checkbox" id="shotDebug"> <span>Show browser during capture (debug)</span></label>
-                      <label class="check"><input type="checkbox" id="shotDecorative"> <span>Include shapes/images/buttons as visual rows</span></label>
-                      <label class="check"><input type="checkbox" id="shotAutoInstall" checked> <span>Download Chromium automatically when missing (about 150 MB)</span></label>
-                    </div>
-                    <div class="shot-cache">
-                      <div>
-                        <div class="shot-cache-title">Cache</div>
-                        <p class="helper" id="shotCacheStatus">No cache yet; screenshots are captured during generation.</p>
-                        <div class="shot-cache-path" id="shotCachePath">outputs\TSD_assets\&lt;report name&gt;_&lt;id8&gt;</div>
-                      </div>
-                      <div class="row-actions">
-                        <button class="btn btn-sm" id="captureScreenshots" type="button">Capture now</button>
-                        <button class="btn btn-sm" id="clearShotCache" type="button" disabled>Clear cache</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </details>
-
               <div class="run-card" id="extractRun" hidden="">
-                <div class="run-label"><span id="extractRunLabel">Preparing workflow…</span><span id="extractRunPct">0%</span></div>
+                <div class="run-label"><span id="extractRunLabel">Preparing workflow.</span><span id="extractRunPct">0%</span></div>
                 <div class="progress"><i id="extractBar"></i></div>
               </div>
 
               <div class="run-card" id="tsdRun" hidden="">
-                <div class="run-label"><span id="tsdRunLabel">Preparing the document…</span><span id="tsdRunPct">0%</span></div>
+                <div class="run-label"><span id="tsdRunLabel">Preparing the document.</span><span id="tsdRunPct">0%</span></div>
                 <div class="progress"><i id="tsdBar"></i></div>
               </div>
 
@@ -499,66 +354,300 @@
               </div>
             </div>
 
-            <div class="od-stack" style="--od-gap:16px">
-              <div class="panel">
-                <div class="panel-head"><span class="panel-title">Result summary</span></div>
-                <div class="panel-body">
-                  <div class="empty" id="summaryEmpty" style="padding:10px 4px">
-                    <span class="empty-icon" aria-hidden="true">
-                      <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chart-column"></use></svg>
-                    </span>
-                    <div class="empty-title">No results yet</div>
-                    <p class="empty-text">Run the workflow to see table, column, measure, and page counts.</p>
+            <aside class="tsd-rail" aria-label="Output and results">
+              <div class="od-stack" style="--od-gap:16px">
+                <section class="panel" id="tsdOutputPanel" aria-labelledby="tsdOutputTitle">
+                  <div class="panel-head">
+                    <h2 class="panel-title" id="tsdOutputTitle">Output</h2>
+                    <div class="spacer"></div>
+                    <span class="chip chip-idle" id="outputState"><span class="dot"></span><span>Not run yet</span></span>
                   </div>
-                  <div class="stat-list" id="summaryBody" hidden="">
-                    <div class="stat-row"><span class="stat-key">Tables</span><span class="stat-val" id="sumTables">0</span></div>
-                    <div class="stat-row"><span class="stat-key">Columns</span><span class="stat-val" id="sumColumns">0</span></div>
-                    <div class="stat-row"><span class="stat-key">Measure</span><span class="stat-val" id="sumMeasures">0</span></div>
-                    <div class="stat-row"><span class="stat-key">Report pages</span><span class="stat-val" id="sumPages">0</span></div>
-                    <div class="stat-row"><span class="stat-key">Relationships</span><span class="stat-val" id="sumRelations">0</span></div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="panel">
-                <div class="panel-head"><span class="panel-title">Document preview</span></div>
-                <div class="panel-body">
-                  <div class="empty" id="tsdPreviewEmpty" style="padding:12px 4px">
-                    <span class="empty-icon" aria-hidden="true">
-                      <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file-text"></use></svg>
-                    </span>
-                    <div class="empty-title">Not generated yet</div>
-                    <p class="empty-text">The TSD document is built from the extracted workbooks.</p>
-                  </div>
-                  <div id="tsdPreview" hidden="">
-                    <div class="stat-list">
-                      <div class="stat-row"><span class="stat-key">Sections</span><span class="stat-val" id="tsdStatSections">6</span></div>
-                      <div class="stat-row"><span class="stat-key">Report pages</span><span class="stat-val" id="tsdStatPages">—</span></div>
-                      <div class="stat-row"><span class="stat-key">Visuals</span><span class="stat-val" id="tsdStatVisuals">—</span></div>
-                      <div class="stat-row"><span class="stat-key">Tables</span><span class="stat-val" id="tsdStatTables">—</span></div>
-                      <div class="stat-row"><span class="stat-key">Measure</span><span class="stat-val" id="tsdStatMeasures">—</span></div>
-                      <div class="stat-row"><span class="stat-key">Remaining TODO</span><span class="stat-val" id="tsdStatTodos">—</span></div>
-                      <div class="stat-row" id="tsdShotRow" hidden><span class="stat-key">Screenshot Service</span><span class="stat-val" id="tsdShotVal">—</span></div>
+                  <div class="panel-body">
+                    <div class="field">
+                      <label for="outFolder">Output folder</label>
+                      <div class="row-inline">
+                        <input class="input mono" id="outFolder" type="text" readonly="" placeholder="Metadata output folder">
+                        <button class="btn btn-sm" type="button" id="pickFolder">Choose.</button>
+                      </div>
                     </div>
-                    <div class="note" style="margin-top:12px">
-                      <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-info"></use></svg>
-                      <span id="tsdTodoNote"><span>Empty manual context fields are marked</span> <strong>TODO</strong> <span>in draft mode.</span></span>
+                    <input id="tsdOutFolder" type="hidden" value="">
+                    <div class="tsd-files">
+                      <div class="tsd-file-row">
+                        <span class="tsd-file-ico" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><use href="#i-file-spreadsheet"></use></svg></span>
+                        <div class="tsd-file-text">
+                          <div class="tsd-file-name">Report_Metadata.xlsx</div>
+                          <div class="tsd-file-meta" id="metaReport">Not created</div>
+                        </div>
+                        <button class="btn btn-sm" id="openReport" type="button" disabled="">Open</button>
+                      </div>
+                      <div class="tsd-file-row">
+                        <span class="tsd-file-ico" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><use href="#i-file-spreadsheet"></use></svg></span>
+                        <div class="tsd-file-text">
+                          <div class="tsd-file-name">Semantic_Model_Metadata.xlsx</div>
+                          <div class="tsd-file-meta" id="metaModel">Not created</div>
+                        </div>
+                        <button class="btn btn-sm" id="openModel" type="button" disabled="">Open</button>
+                      </div>
+                      <div class="tsd-file-row">
+                        <span class="tsd-file-ico" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file-code"></use></svg></span>
+                        <div class="tsd-file-text">
+                          <div class="tsd-file-name">TSD_Report.html</div>
+                          <div class="tsd-file-meta" id="metaTsd">Not created</div>
+                        </div>
+                        <button class="btn btn-sm" id="openTsd" type="button" disabled="">Open</button>
+                      </div>
                     </div>
-                    <button class="btn btn-sm btn-primary" id="previewOpenTsd" type="button" style="margin-top:12px">Open document</button>
+                    <p class="helper" id="tsdOutputState">No TSD document yet.</p>
+                    <div class="row-actions">
+                      <button class="btn btn-sm" id="openFolder" type="button" disabled="">
+                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-folder"></use></svg>
+                        <span>Open folder</span>
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="panel" aria-labelledby="tsdResultTitle">
+                  <div class="panel-head"><h2 class="panel-title" id="tsdResultTitle">Result summary</h2></div>
+                  <div class="panel-body">
+                    <div class="empty" id="summaryEmpty" style="padding:10px 4px">
+                      <span class="empty-icon" aria-hidden="true">
+                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chart-column"></use></svg>
+                      </span>
+                      <div class="empty-title">No results yet</div>
+                      <p class="empty-text">Run the workflow to see table, column, measure, and page counts.</p>
+                    </div>
+                    <div class="stat-list" id="summaryBody" hidden="">
+                      <div class="stat-row"><span class="stat-key">Tables</span><span class="stat-val" id="sumTables">0</span></div>
+                      <div class="stat-row"><span class="stat-key">Columns</span><span class="stat-val" id="sumColumns">0</span></div>
+                      <div class="stat-row"><span class="stat-key">Measure</span><span class="stat-val" id="sumMeasures">0</span></div>
+                      <div class="stat-row"><span class="stat-key">Report pages</span><span class="stat-val" id="sumPages">0</span></div>
+                      <div class="stat-row"><span class="stat-key">Relationships</span><span class="stat-val" id="sumRelations">0</span></div>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="panel" aria-labelledby="tsdPreviewTitle">
+                  <div class="panel-head"><h2 class="panel-title" id="tsdPreviewTitle">Document preview</h2></div>
+                  <div class="panel-body">
+                    <div class="empty" id="tsdPreviewEmpty" style="padding:12px 4px">
+                      <span class="empty-icon" aria-hidden="true">
+                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file-text"></use></svg>
+                      </span>
+                      <div class="empty-title">Not generated yet</div>
+                      <p class="empty-text">The TSD document is built from the extracted workbooks.</p>
+                    </div>
+                    <div id="tsdPreview" hidden="">
+                      <div class="stat-list">
+                        <div class="stat-row"><span class="stat-key">Sections</span><span class="stat-val" id="tsdStatSections">6</span></div>
+                        <div class="stat-row"><span class="stat-key">Report pages</span><span class="stat-val" id="tsdStatPages">-</span></div>
+                        <div class="stat-row"><span class="stat-key">Visuals</span><span class="stat-val" id="tsdStatVisuals">-</span></div>
+                        <div class="stat-row"><span class="stat-key">Tables</span><span class="stat-val" id="tsdStatTables">-</span></div>
+                        <div class="stat-row"><span class="stat-key">Measure</span><span class="stat-val" id="tsdStatMeasures">-</span></div>
+                        <div class="stat-row"><span class="stat-key">Remaining TODO</span><span class="stat-val" id="tsdStatTodos">-</span></div>
+                        <div class="stat-row" id="tsdShotRow" hidden><span class="stat-key">Screenshot Service</span><span class="stat-val" id="tsdShotVal">-</span></div>
+                      </div>
+                      <div class="note" style="margin-top:12px">
+                        <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-info"></use></svg>
+                        <span id="tsdTodoNote"><span>Empty manual context fields are marked</span> <strong>TODO</strong> <span>in draft mode.</span></span>
+                      </div>
+                      <button class="btn btn-sm btn-primary" id="previewOpenTsd" type="button" style="margin-top:12px">Open document</button>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="panel" aria-labelledby="tsdChecklistTitle">
+                  <div class="panel-head"><h2 class="panel-title" id="tsdChecklistTitle">Checklist</h2></div>
+                  <div class="panel-body" style="gap:9px">
+                    <div class="row-inline"><span class="chip chip-idle" id="checkReport"><span class="dot"></span><span>Report workbook</span></span><span class="helper" id="checkReportText">not selected</span></div>
+                    <div class="row-inline"><span class="chip chip-idle" id="checkModel"><span class="dot"></span><span>Model workbook</span></span><span class="helper" id="checkModelText">optional</span></div>
+                    <div class="row-inline"><span class="chip chip-idle" id="checkTemplate"><span class="dot"></span>Template</span><span class="helper" id="checkTemplateText">checked during generation</span></div>
+                    <div class="row-inline"><span class="chip chip-idle" id="checkContext"><span class="dot"></span><span>Manual context</span></span><span class="helper" id="checkContextText">optional</span></div>
+                  </div>
+                </section>
+              </div>
+            </aside>
+          </div>
+
+          <div id="advancedOptions" class="tsd-dialog-host">
+            <dialog class="tsd-drawer" id="tsdShotDrawer" aria-labelledby="tsdShotDrawerTitle">
+              <div class="tsd-drawer-head">
+                <div>
+                  <div class="view-eyebrow">Step 2 settings</div>
+                  <h2 id="tsdShotDrawerTitle">Screenshots</h2>
+                </div>
+                <button type="button" class="btn btn-sm btn-icon" data-tsd-close aria-label="Close screenshot settings">
+                  <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-x"></use></svg>
+                </button>
+              </div>
+              <div class="tsd-drawer-body">
+                <div class="tsd-dsec">
+                  <div class="tsd-dsec-title">Capture target</div>
+                  <p class="helper">Screenshots are captured from the Service report selected in Source. Screenshots are not available for Desktop sources, workbooks-only runs, or batch mode.</p>
+                </div>
+
+                <div class="tsd-dsec" id="shotPanel">
+                  <div class="tsd-dsec-head">
+                    <span class="tsd-dsec-title">Scope &amp; scale</span>
+                    <span class="spacer"></span>
+                    <span class="chip chip-idle" id="shotRlsChip"><span class="dot"></span><span>Checking.</span></span>
+                  </div>
+                  <div class="tsd-dgrid">
+                    <div class="field">
+                      <label for="shotScope">Scope</label>
+                      <div class="select">
+                        <select id="shotScope">
+                          <option value="both">Page + visual</option>
+                          <option value="pages">Pages only</option>
+                          <option value="visuals">Visuals only</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="shotScale">Scale</label>
+                      <div class="select">
+                        <select id="shotScale">
+                          <option value="1">1x (standard)</option>
+                          <option value="2" selected="">2x (sharper)</option>
+                          <option value="3">3x (maximum)</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="tsd-dsec">
+                  <div class="tsd-dsec-title">Row level security</div>
+                  <div class="row-inline" style="justify-content:flex-start;gap:10px;flex-wrap:wrap">
+                    <label class="check"><input type="checkbox" id="shotDatasetRls" checked=""> <span>Dataset uses RLS</span></label>
+                  </div>
+                  <p class="helper" id="shotRlsStatus">Checking RLS status.</p>
+                  <div class="form-grid" id="shotRlsFields">
+                    <div class="field">
+                      <label for="shotRlsUser">RLS username</label>
+                      <input class="input mono" id="shotRlsUser" type="text" placeholder="Uses the signed-in account">
+                    </div>
+                    <div class="field" id="shotRlsRolesField">
+                      <label for="shotRlsRoles">RLS roles</label>
+                      <input class="input mono" id="shotRlsRoles" type="text" placeholder="HO,Region">
+                    </div>
+                  </div>
+                </div>
+
+                <details class="tsd-dcollapse">
+                  <summary>Advanced capture options</summary>
+                  <div class="tsd-dcollapse-body">
+                    <label class="check"><input type="checkbox" id="shotMobile" checked=""> <span>Include mobile layout in 2.2.7.2 (when the report has a phone layout)</span></label>
+                    <label class="check"><input type="checkbox" id="shotDebug"> <span>Show browser during capture (debug)</span></label>
+                    <label class="check"><input type="checkbox" id="shotDecorative"> <span>Include shapes/images/buttons as visual rows</span></label>
+                    <label class="check"><input type="checkbox" id="shotAutoInstall" checked=""> <span>Download Chromium automatically when missing (about 150 MB)</span></label>
+                  </div>
+                </details>
+
+                <div class="tsd-dsec">
+                  <div class="tsd-dsec-title">Screenshot cache</div>
+                  <div class="shot-cache">
+                    <div>
+                      <div class="tsd-cache-status" id="shotCacheStatus">No cache yet; screenshots are captured during generation.</div>
+                      <div class="tsd-path" id="shotCachePath">outputs\TSD_assets\&lt;report name&gt;_&lt;id8&gt;</div>
+                    </div>
+                    <div class="row-actions">
+                      <button class="btn btn-sm" id="captureScreenshots" type="button">Capture now</button>
+                      <button class="btn btn-sm" id="clearShotCache" type="button" disabled="">Clear cache</button>
+                    </div>
                   </div>
                 </div>
               </div>
-
-              <div class="panel">
-                <div class="panel-head"><span class="panel-title">Checklist</span></div>
-                <div class="panel-body" style="gap:9px">
-                  <div class="row-inline"><span class="chip chip-idle" id="checkReport"><span class="dot"></span><span>Report workbook</span></span><span class="helper" id="checkReportText">not selected</span></div>
-                  <div class="row-inline"><span class="chip chip-idle" id="checkModel"><span class="dot"></span><span>Model workbook</span></span><span class="helper" id="checkModelText">optional</span></div>
-                  <div class="row-inline"><span class="chip chip-idle" id="checkTemplate"><span class="dot"></span>Template</span><span class="helper" id="checkTemplateText">checked during generation</span></div>
-                  <div class="row-inline"><span class="chip chip-idle" id="checkContext"><span class="dot"></span><span>Manual context</span></span><span class="helper" id="checkContextText">optional</span></div>
-                </div>
+              <div class="tsd-drawer-foot">
+                <button type="button" class="btn" data-tsd-close>Done</button>
               </div>
-            </div>
+            </dialog>
+
+            <dialog class="tsd-drawer" id="tsdDocDrawer" aria-labelledby="tsdDocDrawerTitle">
+              <div class="tsd-drawer-head">
+                <div>
+                  <div class="view-eyebrow">Step 3 settings</div>
+                  <h2 id="tsdDocDrawerTitle">TSD document</h2>
+                </div>
+                <button type="button" class="btn btn-sm btn-icon" data-tsd-close aria-label="Close document settings">
+                  <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#i-x"></use></svg>
+                </button>
+              </div>
+              <div class="tsd-drawer-body">
+                <div class="tsd-dsec" id="documentPanel">
+                  <div class="tsd-dsec-title">Document content <span class="chip chip-idle tsd-chip-xs">Optional</span></div>
+                  <div class="field">
+                    <label for="reportName">Report name</label>
+                    <input class="input" id="reportName" type="text" placeholder="Report name for the document title">
+                  </div>
+                  <div class="tsd-dgrid">
+                    <div class="field">
+                      <label for="docDate">Document date</label>
+                      <input class="input" id="docDate" type="date">
+                    </div>
+                    <div class="field">
+                      <label for="tsdFileName">File name</label>
+                      <input class="input mono" id="tsdFileName" type="text" placeholder="Automatic from the report name">
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="template">Template</label>
+                    <div class="row-inline">
+                      <input class="input mono" id="template" type="text" value="templates/tsd.template.html" readonly="">
+                      <button class="btn btn-sm" type="button" id="pickTemplate">Choose.</button>
+                    </div>
+                  </div>
+                  <div class="tsd-checks">
+                    <label class="check"><input type="checkbox" id="tsdDraft" checked=""> <span>Draft mode (empty fields become TODO)</span></label>
+                    <label class="check"><input type="checkbox" id="tsdExpandAll"> <span>Expand all panels</span></label>
+                  </div>
+                </div>
+
+                <details class="tsd-dcollapse">
+                  <summary>Manual context</summary>
+                  <div class="tsd-dcollapse-body">
+                    <div class="field">
+                      <label for="contextJson">Manual context</label>
+                      <div class="row-inline">
+                        <input class="input mono" id="contextJson" type="text" readonly="" placeholder="TSD_&lt;report name&gt;.json (automatic)">
+                        <button class="btn btn-sm" type="button" id="pickContext">Choose.</button>
+                      </div>
+                    </div>
+                    <div class="row-actions">
+                      <button class="btn btn-sm" id="loadContext" type="button">Load</button>
+                      <button class="btn btn-sm" id="saveContext" type="button">Save</button>
+                      <button class="btn btn-sm" id="editContext" type="button">Edit JSON.</button>
+                    </div>
+                    <p class="helper" id="contextStatus">Not created yet · uses the output name automatically.</p>
+                  </div>
+                </details>
+
+                <details class="tsd-dcollapse">
+                  <summary>Document source</summary>
+                  <div class="tsd-dcollapse-body">
+                    <div class="field">
+                      <label for="reportWorkbook">Report workbook</label>
+                      <div class="row-inline">
+                        <input class="input mono" id="reportWorkbook" type="text" readonly="" placeholder="Choose Report_Metadata.xlsx">
+                        <button class="btn btn-sm" type="button" id="pickReportWorkbook">Choose.</button>
+                      </div>
+                      <p class="helper form-note" id="reportWorkbookStatus">No workbook selected yet.</p>
+                    </div>
+                    <div class="field">
+                      <label for="modelWorkbook">Model workbook</label>
+                      <div class="row-inline">
+                        <input class="input mono" id="modelWorkbook" type="text" readonly="" placeholder="Choose Semantic_Model_Metadata.xlsx (optional)">
+                        <button class="btn btn-sm" type="button" id="pickModelWorkbook">Choose.</button>
+                      </div>
+                      <p class="helper form-note" id="modelWorkbookStatus">The model section shows an empty state when omitted.</p>
+                    </div>
+                  </div>
+                </details>
+              </div>
+              <div class="tsd-drawer-foot">
+                <button type="button" class="btn" data-tsd-close>Done</button>
+              </div>
+            </dialog>
           </div>
         </section>
 
@@ -891,21 +980,15 @@
                   <div class="compare-fields" data-cmp-fields="source">
                     <div class="field" data-cmp-kind="dataset">
                       <label for="cmpSourceWorkspace">Workspace</label>
-                      <div class="row-inline">
-                        <div class="select"><select id="cmpSourceWorkspace"></select></div>
-                      </div>
+                      <div class="select"><select id="cmpSourceWorkspace"></select></div>
                     </div>
                     <div class="field" data-cmp-kind="dataset">
                       <label for="cmpSourceModel">Semantic model</label>
-                      <div class="row-inline">
-                        <div class="select"><select id="cmpSourceModel"></select></div>
-                      </div>
+                      <div class="select"><select id="cmpSourceModel"></select></div>
                     </div>
                     <div class="field" data-cmp-kind="desktop" hidden>
                       <label for="cmpSourceDesktop">Power BI Desktop instance</label>
-                      <div class="row-inline">
-                        <div class="select"><select id="cmpSourceDesktop"></select></div>
-                      </div>
+                      <div class="select"><select id="cmpSourceDesktop"></select></div>
                     </div>
                   </div>
                 </div>
@@ -929,21 +1012,15 @@
                   <div class="compare-fields" data-cmp-fields="target">
                     <div class="field" data-cmp-kind="dataset">
                       <label for="cmpTargetWorkspace">Workspace</label>
-                      <div class="row-inline">
-                        <div class="select"><select id="cmpTargetWorkspace"></select></div>
-                      </div>
+                      <div class="select"><select id="cmpTargetWorkspace"></select></div>
                     </div>
                     <div class="field" data-cmp-kind="dataset">
                       <label for="cmpTargetModel">Semantic model</label>
-                      <div class="row-inline">
-                        <div class="select"><select id="cmpTargetModel"></select></div>
-                      </div>
+                      <div class="select"><select id="cmpTargetModel"></select></div>
                     </div>
                     <div class="field" data-cmp-kind="desktop" hidden>
                       <label for="cmpTargetDesktop">Power BI Desktop instance</label>
-                      <div class="row-inline">
-                        <div class="select"><select id="cmpTargetDesktop"></select></div>
-                      </div>
+                      <div class="select"><select id="cmpTargetDesktop"></select></div>
                     </div>
                   </div>
                 </div>
@@ -954,70 +1031,94 @@
                 <label class="check"><input type="checkbox" id="cmpOptQueries" checked> <span>Expressions</span></label>
                 <span class="helper">Roles, partitions, annotations, and TMDL/TMSL mode are in Options.</span>
               </div>
+              <p class="helper compare-source-note">Service models are read through XMLA; Desktop models are read from the open instance. Comparison is read-only.</p>
             </div>
           </div>
 
           <div class="run-card compare-run" id="compareRun" hidden>
-            <div class="run-label"><span id="compareRunLabel">Preparing comparison…</span><span id="compareRunPct">0%</span></div>
+            <div class="run-label"><span id="compareRunLabel">Preparing comparison.</span><span id="compareRunPct">0%</span></div>
             <div class="progress"><i id="compareBar"></i></div>
           </div>
 
           <div class="metric-strip metric-strip--compare" aria-label="Comparison summary">
-            <div class="metric-card"><span class="metric-label">Items compared</span><span class="metric-value" id="cmpMetricTotal">—</span><span class="metric-note">Source and target</span></div>
-            <div class="metric-card"><span class="metric-label">Same definition</span><span class="metric-value" id="cmpMetricSame">—</span><span class="metric-note">No action needed</span></div>
-            <div class="metric-card is-warn"><span class="metric-label">Different definition</span><span class="metric-value" id="cmpMetricDiff">—</span><span class="metric-note">Review required</span></div>
-            <div class="metric-card is-warn"><span class="metric-label">Source only</span><span class="metric-value" id="cmpMetricSourceOnly">—</span><span class="metric-note">Candidate addition in target</span></div>
-            <div class="metric-card is-warn"><span class="metric-label">Target only</span><span class="metric-value" id="cmpMetricTargetOnly">—</span><span class="metric-note">Not present in source</span></div>
+            <div class="metric-card"><span class="metric-label">Items compared</span><span class="metric-value" id="cmpMetricTotal">-</span><span class="metric-note">Source and target</span></div>
+            <div class="metric-card"><span class="metric-label">Same definition</span><span class="metric-value" id="cmpMetricSame">-</span><span class="metric-note">No action needed</span></div>
+            <div class="metric-card is-warn"><span class="metric-label">Different definition</span><span class="metric-value" id="cmpMetricDiff">-</span><span class="metric-note">Review required</span></div>
+            <div class="metric-card is-warn"><span class="metric-label">Source only</span><span class="metric-value" id="cmpMetricSourceOnly">-</span><span class="metric-note">Candidate addition in target</span></div>
+            <div class="metric-card is-warn"><span class="metric-label">Target only</span><span class="metric-value" id="cmpMetricTargetOnly">-</span><span class="metric-note">Not present in source</span></div>
             <div class="metric-card"><span class="metric-label">Update actions</span><span class="metric-value" id="cmpMetricSelected">0</span><span class="metric-note">Awaiting validation</span></div>
           </div>
 
-          <div class="layout-split layout-split--compare">
-            <div class="od-stack" style="--od-gap:16px">
-              <div class="panel panel--compare-results">
-                <div class="panel-head">
-                  <span class="panel-title">Comparison result</span>
-                  <div class="spacer"></div>
-                  <div class="tool-actions">
-                    <button class="btn btn-sm" id="cmpValidate" type="button" disabled>Validate</button>
-                    <button class="btn btn-sm" id="cmpApply" type="button" disabled title="Comparison is read-only. Generate the script and apply it manually.">Apply</button>
-                    <button class="btn btn-sm btn-primary" id="cmpScript" type="button" disabled>Generate script</button>
-                  </div>
+          <div class="od-stack compare-stack" style="--od-gap:16px">
+            <div class="panel panel--compare-results">
+              <div class="panel-head">
+                <span class="panel-title">Comparison result</span>
+                <div class="spacer"></div>
+                <div class="tool-actions">
+                  <button class="btn btn-sm" id="cmpValidate" type="button" disabled>Validate</button>
+                  <button class="btn btn-sm" id="cmpApply" type="button" disabled title="Comparison is read-only. Generate the script and apply it manually.">Apply</button>
+                  <button class="btn btn-sm btn-primary" id="cmpScript" type="button" disabled>Generate script</button>
                 </div>
-                <div class="table-tools">
-                  <label class="tool-field search"><span>Search item</span><input class="input" id="cmpSearch" type="search" placeholder="Source or target item name"></label>
-                  <label class="tool-field"><span>Status</span><div class="select"><select id="cmpStatusFilter"><option value="all">All statuses</option><option value="same">Same definition</option><option value="diff">Different definition</option><option value="source">Source only</option><option value="target">Target only</option></select></div></label>
-                  <label class="tool-field"><span>Type</span><div class="select"><select id="cmpTypeFilter"><option value="all">All types</option><option value="Table">Table</option><option value="Measure">Measure</option><option value="Relationship">Relationship</option><option value="Expression">Expression</option><option value="Role">Role</option><option value="Data source">Data source</option><option value="Perspective">Perspective</option><option value="Culture">Culture</option><option value="Calculation item">Calculation item</option></select></div></label>
-                  <label class="check" style="margin-bottom:6px"><input type="checkbox" id="cmpOnlyDiff"> <span>Only differences</span></label>
-                  <div class="tool-actions"><button class="btn btn-sm" id="cmpExport" type="button" disabled>Export CSV</button></div>
-                </div>
-                <div class="table-scroll compare-table-scroll" id="compareTableWrap" hidden>
-                  <table class="data data--compare">
-                    <thead><tr><th>Object</th><th>Source name</th><th>Status</th><th>Target name</th><th style="width:110px">Action</th></tr></thead>
-                    <tbody id="compareBody"></tbody>
-                  </table>
-                </div>
-                <div class="empty" id="cmpEmpty">
-                  <span class="empty-icon" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-columns-2"></use></svg></span>
-                  <div class="empty-title" id="cmpEmptyTitle">No comparison yet</div>
-                  <p class="empty-text" id="cmpEmptyText">Choose source and target, then run the comparison. Results show definition differences in both models.</p>
-                  <button class="btn btn-sm" id="cmpFromEmpty" type="button">Compare now</button>
-                </div>
-                <div class="panel-foot" style="justify-content:space-between"><span class="helper" id="cmpSummary">Not compared yet</span><span class="helper">Read-only · no target changes</span></div>
               </div>
-
-              <div class="panel panel--compare-diff" id="cmpDiffPanel" hidden>
-                <div class="panel-head"><span class="panel-title">Expression comparison</span><span class="chip chip-idle" id="cmpDiffName">Select a row to see expressions</span><div class="spacer"></div><span class="cmp-diff-legend"><i class="cmp-legend is-source"></i><span>Source only</span><i class="cmp-legend is-target"></i><span>Target only</span></span><span class="helper" id="cmpDiffSummary"></span></div>
-                <div class="compare-diff">
-                  <div class="diff-pane"><div class="diff-pane-head"><span class="diff-side">Source</span><span class="diff-meta" id="cmpDiffSourceMeta">—</span></div><div class="diff-code" id="cmpDiffSource"></div></div>
-                  <div class="diff-pane"><div class="diff-pane-head"><span class="diff-side">Target</span><span class="diff-meta" id="cmpDiffTargetMeta">—</span></div><div class="diff-code" id="cmpDiffTarget"></div></div>
-                </div>
+              <div class="table-tools">
+                <label class="tool-field search"><span>Search item</span><input class="input" id="cmpSearch" type="search" placeholder="Source or target item name"></label>
+                <label class="tool-field"><span>Status</span><div class="select"><select id="cmpStatusFilter"><option value="all">All statuses</option><option value="same">Same definition</option><option value="diff">Different definition</option><option value="source">Source only</option><option value="target">Target only</option></select></div></label>
+                <label class="tool-field"><span>Type</span><div class="select"><select id="cmpTypeFilter"><option value="all">All types</option><option value="Table">Table</option><option value="Measure">Measure</option><option value="Relationship">Relationship</option><option value="Expression">Expression</option><option value="Role">Role</option><option value="Data source">Data source</option><option value="Perspective">Perspective</option><option value="Culture">Culture</option><option value="Calculation item">Calculation item</option></select></div></label>
+                <label class="check" style="margin-bottom:6px"><input type="checkbox" id="cmpOnlyDiff"> <span>Only differences</span></label>
+                <div class="tool-actions"><button class="btn btn-sm" id="cmpExport" type="button" disabled>Export CSV</button></div>
+              </div>
+              <div class="table-scroll compare-table-scroll" id="compareTableWrap" hidden>
+                <table class="data data--compare">
+                  <thead><tr><th>Object</th><th>Source name</th><th>Status</th><th>Target name</th><th style="width:110px">Action</th></tr></thead>
+                  <tbody id="compareBody"></tbody>
+                </table>
+              </div>
+              <div class="empty" id="cmpEmpty">
+                <span class="empty-icon" aria-hidden="true"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-columns-2"></use></svg></span>
+                <div class="empty-title" id="cmpEmptyTitle">No comparison yet</div>
+                <p class="empty-text" id="cmpEmptyText">Choose source and target, then run the comparison. Results show definition differences in both models.</p>
+                <button class="btn btn-sm" id="cmpFromEmpty" type="button">Compare now</button>
+              </div>
+              <div class="panel-foot compare-foot">
+                <span class="helper" id="cmpSummary">Not compared yet</span>
+                <span class="helper">Read-only · no target changes · Update actions are suggestions; generate the script and apply it manually.</span>
               </div>
             </div>
 
-            <div class="od-stack" style="--od-gap:16px">
-              <div class="panel"><div class="panel-head"><span class="panel-title">Summary</span></div><div class="panel-body"><div class="stat-list" id="cmpSummaryBody" hidden><div class="stat-row"><span class="stat-key">Source</span><span class="stat-val" id="cmpStatSource">—</span></div><div class="stat-row"><span class="stat-key">Target</span><span class="stat-val" id="cmpStatTarget">—</span></div><div class="stat-row"><span class="stat-key">Items checked</span><span class="stat-val" id="cmpStatCompared">—</span></div><div class="stat-row"><span class="stat-key">Update actions</span><span class="stat-val" id="cmpStatActions">0</span></div><div class="stat-row"><span class="stat-key">Last compared</span><span class="stat-val" id="cmpStatTime">—</span></div><div class="stat-row"><span class="stat-key">Warnings</span><span class="stat-val" id="cmpStatWarnings">0</span></div></div><div class="empty" id="cmpSummaryEmpty" style="padding:10px 4px"><div class="empty-title">No data yet</div><p class="empty-text">Run a comparison to fill the summary.</p></div></div></div>
-              <div class="panel"><div class="panel-head"><span class="panel-title">Item details</span></div><div class="panel-body" id="cmpDetail"><p class="helper">Click a table row to see status, action, and expressions.</p></div></div>
-              <div class="panel"><div class="panel-head"><span class="panel-title">About comparison</span></div><div class="panel-body" style="gap:9px"><div class="note"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-info"></use></svg><span>Comparison only reads metadata. Update actions are suggestions; nothing is written to the target.</span></div><p class="helper">Service models are read through XMLA; Desktop models are read from the open instance.</p></div></div>
+            <div class="panel panel--compare-diff" id="cmpDiffPanel" hidden>
+              <div class="panel-head"><span class="panel-title">Expression comparison</span><span class="chip chip-idle" id="cmpDiffName">Select a row to see expressions</span><div class="spacer"></div><span class="cmp-diff-legend"><i class="cmp-legend is-source"></i><span>Source only</span><i class="cmp-legend is-target"></i><span>Target only</span></span><span class="helper" id="cmpDiffSummary"></span></div>
+              <div class="compare-diff">
+                <div class="diff-pane"><div class="diff-pane-head"><span class="diff-side">Source</span><span class="diff-meta" id="cmpDiffSourceMeta">-</span></div><div class="diff-code" id="cmpDiffSource"></div></div>
+                <div class="diff-pane"><div class="diff-pane-head"><span class="diff-side">Target</span><span class="diff-meta" id="cmpDiffTargetMeta">-</span></div><div class="diff-code" id="cmpDiffTarget"></div></div>
+              </div>
+            </div>
+
+            <div class="compare-extra-grid">
+              <div class="panel">
+                <div class="panel-head"><span class="panel-title">Summary</span></div>
+                <div class="panel-body">
+                  <div class="stat-list" id="cmpSummaryBody" hidden>
+                    <div class="stat-row"><span class="stat-key">Source</span><span class="stat-val" id="cmpStatSource">-</span></div>
+                    <div class="stat-row"><span class="stat-key">Target</span><span class="stat-val" id="cmpStatTarget">-</span></div>
+                    <div class="stat-row"><span class="stat-key">Items checked</span><span class="stat-val" id="cmpStatCompared">-</span></div>
+                    <div class="stat-row"><span class="stat-key">Update actions</span><span class="stat-val" id="cmpStatActions">0</span></div>
+                    <div class="stat-row"><span class="stat-key">Last compared</span><span class="stat-val" id="cmpStatTime">-</span></div>
+                    <div class="stat-row"><span class="stat-key">Warnings</span><span class="stat-val" id="cmpStatWarnings">0</span></div>
+                  </div>
+                  <div class="empty" id="cmpSummaryEmpty" style="padding:10px 4px"><div class="empty-title">No data yet</div><p class="empty-text">Run a comparison to fill the summary.</p></div>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="panel-head"><span class="panel-title">Item details</span></div>
+                <div class="panel-body" id="cmpDetail"><p class="helper">Click a table row to see status, action, and expressions.</p></div>
+              </div>
+              <div class="panel">
+                <div class="panel-head"><span class="panel-title">About comparison</span></div>
+                <div class="panel-body" style="gap:9px">
+                  <div class="note"><svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-info"></use></svg><span>Comparison only reads metadata. Update actions are suggestions; nothing is written to the target.</span></div>
+                  <p class="helper">Service models are read through XMLA; Desktop models are read from the open instance.</p>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -1462,7 +1563,7 @@
           </div>
         </section>
 
-        <section class="view" id="view-pengaturan" aria-labelledby="titlePengaturan" hidden="">
+        <section class="view settings-view" id="view-pengaturan" aria-labelledby="titlePengaturan" hidden="">
           <div class="view-head">
             <div>
               <div class="view-eyebrow">System</div>
@@ -1471,58 +1572,56 @@
             </div>
           </div>
 
-          <div class="tabs" role="tablist" aria-label="Settings sections">
-            <button role="tab" id="tab-kredensial" data-tab="kredensial" aria-controls="set-kredensial" aria-selected="true">Credentials</button>
-            <button role="tab" id="tab-tampilan" data-tab="tampilan" aria-controls="set-tampilan" aria-selected="false">Appearance</button>
-          </div>
+          <div class="settings-sheet">
+            <div class="tabs tsd-settings-tabs" role="tablist" aria-label="Settings sections">
+              <button role="tab" id="tab-kredensial" data-tab="kredensial" aria-controls="set-kredensial" aria-selected="true">Credentials</button>
+              <button role="tab" id="tab-tampilan" data-tab="tampilan" aria-controls="set-tampilan" aria-selected="false">Appearance</button>
+            </div>
 
-          <div id="set-kredensial" role="tabpanel" aria-labelledby="tab-kredensial" class="od-stack" style="--od-gap:16px">
-            <div class="panel">
-              <div class="panel-head">
-                <span class="panel-title">Microsoft 365 account</span>
-                <div class="spacer"></div>
-                <span class="chip chip-idle" id="authChip"><span class="dot"></span><span id="authChipText">Not signed in</span></span>
-              </div>
-              <div class="panel-body">
+            <div id="set-kredensial" role="tabpanel" aria-labelledby="tab-kredensial" class="tsd-drawer-body settings-sheet-body">
+              <div class="tsd-dsec">
+                <div class="tsd-dsec-head">
+                  <span class="tsd-dsec-title">Microsoft 365 account</span>
+                  <span class="spacer"></span>
+                  <span class="chip chip-idle" id="authChip"><span class="dot"></span><span id="authChipText">Not signed in</span></span>
+                </div>
                 <p class="helper" id="authStatus">Not signed in.</p>
-                <div class="form-row">
+                <div class="field">
                   <label for="authTenant">Tenant (optional)</label>
                   <input class="input mono" id="authTenant" type="text" autocomplete="off" placeholder="Tenant domain or GUID (optional)">
                 </div>
+                <div class="row-actions">
+                  <button class="btn btn-primary" id="signIn" type="button">Sign in</button>
+                  <button class="btn" id="signOut" type="button">Sign out</button>
+                  <span class="helper tsd-actions-note" id="connResult">Not tested in this session.</span>
+                </div>
                 <p class="helper" id="authAccount"></p>
               </div>
-              <div class="panel-foot">
-                <button class="btn btn-primary" id="signIn" type="button">Sign in</button>
-                <button class="btn" id="signOut" type="button">Sign out</button>
-                <span class="helper" id="connResult">Not tested in this session.</span>
-              </div>
-            </div>
-            <div class="panel">
-              <div class="panel-head"><span class="panel-title">Default RLS</span></div>
-              <div class="panel-body">
-                <div class="form-row">
+
+              <div class="tsd-dsec">
+                <div class="tsd-dsec-title">Default RLS</div>
+                <div class="field">
                   <label for="rlsUsername">RLS default</label>
                   <input class="input mono" id="rlsUsername" type="text" autocomplete="off" placeholder="RLS username (optional)">
                 </div>
-                <div class="form-row">
+                <div class="field">
                   <label for="rlsRoles">RLS roles</label>
                   <input class="input mono" id="rlsRoles" type="text" autocomplete="off" placeholder="HO,Region">
                 </div>
+                <div class="row-actions">
+                  <button class="btn btn-primary" id="saveCreds" type="button">Save</button>
+                </div>
               </div>
-              <div class="panel-foot">
-                <button class="btn btn-primary" id="saveCreds" type="button">Save</button>
-              </div>
-            </div>
-            <div class="note">
-              <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-info"></use></svg>
-              <span>Sign in with your Microsoft 365 account. Tokens stay in process memory; XMLA uses the MSOLAP login dialog. Workspaces and reports are loaded live from Power BI REST.</span>
-            </div>
-          </div>
 
-          <div id="set-tampilan" role="tabpanel" aria-labelledby="tab-tampilan" class="od-stack" style="--od-gap:16px" hidden="">
-            <div class="panel">
-              <div class="panel-head"><span class="panel-title">Theme</span></div>
-              <div class="panel-body">
+              <div class="note">
+                <svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-info"></use></svg>
+                <span>Sign in with your Microsoft 365 account. Tokens stay in process memory; XMLA uses the MSOLAP login dialog. Workspaces and reports are loaded live from Power BI REST.</span>
+              </div>
+            </div>
+
+            <div id="set-tampilan" role="tabpanel" aria-labelledby="tab-tampilan" class="tsd-drawer-body settings-sheet-body" hidden="">
+              <div class="tsd-dsec">
+                <div class="tsd-dsec-title">Theme</div>
                 <div class="theme-grid" role="radiogroup" aria-label="Display theme">
                   <button class="theme-card" type="button" role="radio" data-theme="dark" aria-checked="true">
                     <span class="theme-swatch">
@@ -1560,14 +1659,15 @@
                   </button>
                 </div>
               </div>
-            </div>
-            <div class="panel">
-              <div class="panel-head"><span class="panel-title">Local server</span></div>
-              <div class="panel-body">
-                <div class="form-row">
+
+              <div class="tsd-dsec">
+                <div class="tsd-dsec-title">Local server</div>
+                <div class="field">
                   <label for="serverUrl">Address</label>
-                  <input class="input mono" id="serverUrl" type="text" readonly="" value="">
-                  <button class="btn btn-sm" type="button" id="copyServerUrl">Copy</button>
+                  <div class="row-inline">
+                    <input class="input mono" id="serverUrl" type="text" readonly="" value="">
+                    <button class="btn btn-sm" type="button" id="copyServerUrl">Copy</button>
+                  </div>
                 </div>
                 <p class="helper" id="serverMeta">The server only listens on 127.0.0.1.</p>
                 <div class="row-actions">
@@ -1575,13 +1675,14 @@
                   <span class="helper">Closing the console window also stops the server.</span>
                 </div>
               </div>
-            </div>
-            <div class="panel">
-              <div class="panel-head"><span class="panel-title">Interface</span></div>
-              <div class="panel-body">
-                <label class="check"><input type="checkbox" id="motionToggle" checked=""> <span>Enable interface animations</span></label>
-                <label class="check"><input type="checkbox" id="showConsole" checked=""> <span>Show the console log while a job runs</span></label>
-                <label class="check"><input type="checkbox" id="checkUpdatesToggle" checked=""> <span>Check for updates on startup</span></label>
+
+              <div class="tsd-dsec">
+                <div class="tsd-dsec-title">Interface</div>
+                <div class="tsd-checks">
+                  <label class="check"><input type="checkbox" id="motionToggle" checked=""> <span>Enable interface animations</span></label>
+                  <label class="check"><input type="checkbox" id="showConsole" checked=""> <span>Show the console log while a job runs</span></label>
+                  <label class="check"><input type="checkbox" id="checkUpdatesToggle" checked=""> <span>Check for updates on startup</span></label>
+                </div>
                 <div class="row-actions">
                   <button class="btn btn-sm" id="checkUpdatesNow" type="button">Check now</button>
                   <span class="helper" id="updateStatus">Not checked yet.</span>

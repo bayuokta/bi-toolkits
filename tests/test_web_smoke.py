@@ -346,21 +346,32 @@ class WebSmokeTests(unittest.TestCase):
         self.assertEqual(page.inner_text("#runExtractLabel"), "Generate TSD")
         self.assertTrue(page.is_visible("#shotEnabled"))
         self.assertTrue(page.is_hidden("#scope"))
-        page.click("#advancedWorkbooks summary")
+        self.assertTrue(page.is_visible("#advancedWorkbooks"))
         self.assertTrue(page.is_visible("#extractionOnly"))
-        self.assertEqual(page.locator("#advancedOptions").get_attribute("open"), None)
         # The screenshot target follows Source; there is no separate picker.
         self.assertEqual(page.locator("#shotWorkspace").count(), 0)
         self.assertEqual(page.locator("#shotReport").count(), 0)
-        page.click("#advancedOptions summary")
         page.click("#srcBtnDesktop")
         self.assertTrue(page.is_disabled("#shotEnabled"))
         self.assertIn("Desktop", page.inner_text("#shotTarget"))
+        page.click("#srcBtnService")
+        page.click("#tsdShotSettingsBtn")
+        self.assertTrue(page.is_visible("#tsdShotDrawer"))
+        self.assertTrue(page.is_visible("#shotPanel"))
+        page.click("#tsdShotDrawer [data-tsd-close]")
+        self.assertFalse(page.is_visible("#tsdShotDrawer"))
+        page.click("#tsdDocSettingsBtn")
+        self.assertTrue(page.is_visible("#tsdDocDrawer"))
+        self.assertTrue(page.is_visible("#documentPanel"))
+        page.click("#tsdDocDrawer [data-tsd-close]")
+        page.click("#tsdMoreBtn")
+        self.assertTrue(page.is_visible("#tsdMoreMenu"))
+        page.keyboard.press("Escape")
+        self.assertFalse(page.is_visible("#tsdMoreMenu"))
 
     def test_workbooks_only_switches_the_action_label(self) -> None:
         page = self.open_page()
         self.show_view(page, "ekstraksi")
-        page.click("#advancedWorkbooks summary")
         page.check("#extractionOnly")
         self.assertEqual(page.inner_text("#runExtractLabel"), "Extract workbooks")
         self.assertFalse(page.is_hidden("#scopeRow"))
@@ -515,7 +526,7 @@ class WebSmokeTests(unittest.TestCase):
     def test_rls_fields_follow_dataset_status(self) -> None:
         page = self.open_page()
         self.show_view(page, "ekstraksi")
-        page.click("#advancedOptions summary")
+        page.click("#tsdShotSettingsBtn")
         page.evaluate(
             """async () => {
                 const combo = await import('/js/core/combo.js');

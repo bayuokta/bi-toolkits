@@ -61,6 +61,8 @@ export function applyWorkflowPhases() {
     button.classList.toggle("is-active", active);
     if (active) button.setAttribute("aria-current", "step");
     else button.removeAttribute("aria-current");
+    var step = button.closest(".tsd-step");
+    if (step) step.classList.toggle("is-active", active);
   });
 }
 

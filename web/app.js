@@ -202,21 +202,39 @@ function applyTheme(mode, announce) {
     }
   }
 
+function openTsdDrawer(id) {
+    var dialog = $("#" + id);
+    if (dialog && !dialog.open) dialog.showModal();
+  }
+
+  function closeTsdMenu(focusButton) {
+    var menu = $("#tsdMoreMenu");
+    var button = $("#tsdMoreBtn");
+    if (!menu || !button) return;
+    menu.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (focusButton) button.focus();
+  }
+
 function scrollToPhase(name) {
     state.metaStep = name;
     applyWorkflowPhases();
-    if (name === "shots" || name === "document") {
-      var advanced = $("#advancedOptions");
-      if (advanced && !advanced.open) advanced.open = true;
+    if (name === "shots") {
+      openTsdDrawer("tsdShotDrawer");
+      return;
     }
-    var target = name === "extract"
-      ? $("#sourcePanel")
-      : (name === "shots" ? $("#shotPanel") : $("#documentPanel"));
+    if (name === "document") {
+      openTsdDrawer("tsdDocDrawer");
+      return;
+    }
+    var target = $("#sourcePanel");
     if (target && target.scrollIntoView) {
       target.scrollIntoView({
         behavior: state.motion ? "smooth" : "auto",
         block: "start"
       });
+      target.classList.add("is-flash-source");
+      window.setTimeout(function () { target.classList.remove("is-flash-source"); }, 900);
     }
   }
 
@@ -706,6 +724,68 @@ function browseRow(name, target, isDir, selected) {
     $("#runExtract").addEventListener("click", runAll);
     $("#runTsd").addEventListener("click", runTsd);
 
+    if ($("#tsdMoreBtn")) {
+      $("#tsdMoreBtn").addEventListener("click", function (event) {
+        event.stopPropagation();
+        var menu = $("#tsdMoreMenu");
+        var opening = menu.hidden;
+        menu.hidden = !opening;
+        this.setAttribute("aria-expanded", String(opening));
+      });
+      $("#tsdMoreMenu").addEventListener("click", function (event) {
+        if (event.target.closest("[role='menuitem']")) closeTsdMenu(false);
+      });
+      document.addEventListener("click", function (event) {
+        var menu = $("#tsdMoreMenu");
+        if (!menu || menu.hidden) return;
+        if (menu.contains(event.target) || $("#tsdMoreBtn").contains(event.target)) return;
+        closeTsdMenu(false);
+      });
+      document.addEventListener("keydown", function (event) {
+        var menu = $("#tsdMoreMenu");
+        if (event.key === "Escape" && menu && !menu.hidden) closeTsdMenu(true);
+      });
+    }
+    if ($("#tsdMenuOpenFolder")) {
+      $("#tsdMenuOpenFolder").addEventListener("click", revealOutputFolder);
+    }
+    if ($("#tsdEditSourceBtn")) {
+      $("#tsdEditSourceBtn").addEventListener("click", function () {
+        var card = $("#sourcePanel");
+        if (card && card.scrollIntoView) {
+          card.scrollIntoView({ behavior: state.motion ? "smooth" : "auto", block: "center" });
+          card.classList.add("is-flash-source");
+          window.setTimeout(function () { card.classList.remove("is-flash-source"); }, 900);
+        }
+        var target = state.source === "desktop"
+          ? ($("#pbixPath").value.trim() ? $("#pickPbix") : $("#pbixPath"))
+          : $("#modelWorkspace");
+        var host = target && target.closest ? target.closest(".select") : null;
+        var trigger = host ? host.querySelector(".combo-button") : null;
+        var focusTarget = trigger || target;
+        if (focusTarget && focusTarget.focus) focusTarget.focus({ preventScroll: true });
+      });
+    }
+    [["tsdShotSettingsBtn", "tsdShotDrawer"], ["tsdDocSettingsBtn", "tsdDocDrawer"]].forEach(function (pair) {
+      var button = $("#" + pair[0]);
+      if (button) {
+        button.addEventListener("click", function () { openTsdDrawer(pair[1]); });
+      }
+    });
+    ["tsdShotDrawer", "tsdDocDrawer"].forEach(function (id) {
+      var dialog = $("#" + id);
+      if (!dialog) return;
+      dialog.addEventListener("click", function (event) {
+        if (event.target === dialog) dialog.close();
+      });
+    });
+    $$("#view-ekstraksi [data-tsd-close]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var dialog = button.closest("dialog");
+        if (dialog) dialog.close();
+      });
+    });
+
     $$("#metaSteps [data-meta-step]").forEach(function (button) {
       button.addEventListener("click", function () {
         scrollToPhase(button.dataset.metaStep);
@@ -795,7 +875,12 @@ function browseRow(name, target, isDir, selected) {
       ["#shotDebug", "change"]
     ].forEach(function (pair) {
       var field = $(pair[0]);
-      if (field) field.addEventListener(pair[1], scheduleTsdInspect);
+      if (field) {
+        field.addEventListener(pair[1], function () {
+          renderRunAction();
+          scheduleTsdInspect();
+        });
+      }
     });
 
     $("#closeJsonDialog").addEventListener("click", function () { $("#jsonDialog").close(); });

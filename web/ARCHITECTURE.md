@@ -120,8 +120,8 @@ Ekstraksi: `loadInstances`, `renderModelAvailability`, `loadWorkspaces`,
 `buildMetadataPayload`, `renderExtractResult`, `startExtractProgress`,
 `runExtraction`, `runAll`, `renderPipelineResult`, `screenshotTarget`,
 `renderScreenshotTarget`, `canRunAll`, `canExtract`, `hasReportWorkbook`,
-`renderRunAction`, `isWorkbooksOnly`, `effectiveScope`, `syncDocumentPanels`,
-`autoFillReportName`.
+`renderRunAction`, `renderStepSummaries`, `isWorkbooksOnly`, `effectiveScope`,
+`syncDocumentPanels`, `autoFillReportName`.
 
 TSD: `tsdPayload`, `markChecklist`, `renderTsdState`, `loadTsdState`,
 `inspectTsd`, `scheduleTsdInspect`, `startTsdProgress`, `renderTsdResult`,
@@ -134,10 +134,12 @@ screenshot) untuk satu report; `isWorkbooksOnly()`/batch atau sumber yang
 belum siap jatuh ke `runExtraction()` (workbook saja). `effectiveScope()`
 mengisi `#scope` tersembunyi: Service `both`, Desktop model lokal `both`,
 Desktop live `report`; nilai `#scope` hanya dipakai mode Workbooks only.
-`#shotEnabled` berada di samping tombol dan default aktif untuk Service satu
-report. `#runTsd` adalah **Rebuild document**. Panel Document/Screenshot ada
-di `<details id="advancedOptions">`; batch dan scope ada di
-`<details id="advancedWorkbooks">`. Screenshot tidak punya picker sendiri:
+`#shotEnabled` adalah switch di Step 2 dan default aktif untuk Service satu
+report. `#runTsd` adalah item menu **Rebuild document** di `#tsdMoreMenu`.
+Pengaturan Document/Screenshot ada di drawer kanan `#tsdDocDrawer`/
+`#tsdShotDrawer` di dalam `#advancedOptions`; batch dan scope ada di
+Step 1 (`#advancedWorkbooks`). `renderStepSummaries()` mengisi ringkasan
+tahap. Screenshot tidak punya picker sendiri:
 `tsdPayload()` menurunkan `workspace_id`/`report_id` dari combo
 `reportWorkspace`/`serviceReport` lewat `screenshotTarget()`.
 
@@ -316,11 +318,16 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
 
 - View: `#view-ekstraksi`, `#view-analisa`, `#view-table-sources`, `#view-lineage`,
   `#view-partisi`, `#view-pengaturan`; navigasi `data-view`.
-- Alur TSD: `#metaSteps` (fase `extract`/`shots`/`document`), `#tsdLock`,
-  `#runExtractLabel`, `#shotTarget`, `#shotEnabled` (header),
-  `#extractionOnly`/`#scopeRow` (Workbooks only), `#advancedOptions`,
-  `#advancedWorkbooks`. Tidak ada `#view-tsd`, `#goTsd`, `#doneToTsd`,
-  atau `#backToExtract`.
+- Alur TSD: `#metaSteps` (tiga tahap `extract`/`shots`/`document`),
+  `#tsdLock`, `#runExtractLabel`, `#shotTarget`, `#shotEnabled` (Step 2),
+  `#extractionOnly`/`#scopeRow` (Workbooks only), `#advancedOptions`
+  (host drawer), `#advancedWorkbooks` (opsi Step 1), `#tsdMoreBtn`/
+  `#tsdMoreMenu`, `#tsdShotDrawer`, `#tsdDocDrawer`. Tidak ada `#view-tsd`,
+  `#goTsd`, `#doneToTsd`, atau `#backToExtract`.
+- Compare: panel utama full-width; `#compareOptionsDialog` tetap read-only;
+  Summary/Item details/About berada di `.compare-extra-grid`.
+- Pengaturan: view `#view-pengaturan` dengan `.settings-sheet` (tabs
+  `#tab-kredensial`/`#tab-tampilan`, panel `#set-kredensial`/`#set-tampilan`).
 - Combo: `<select>` asli disembunyikan (`.combo-native`), tombol
   `.combo-button`, popup bersama `#comboPopup` + `#comboSearch` + `#comboList`.
 - Analisa: tabel `#analyzeTable`, tab `data-tab`, baris membawa

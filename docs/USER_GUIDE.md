@@ -43,14 +43,11 @@ Supported report definitions are **PBIR** and **PBIR-Legacy** (`report.json`). L
 
 ### Options
 
-- **Screenshots** are enabled by default for a single Service report and can be toggled beside the main action button.
-- **Advanced options** contain:
-  - report name and document options;
-  - manual context JSON path;
-  - output folder;
-  - optional overrides for workbooks and template;
-  - screenshot settings (scope pages/visuals/both, scale, mobile, decorative visuals, automatic Chromium download, bookmark probing);
-  - **Workbooks only** mode and **Extract several reports** batch mode.
+- The page is organized as a **Source** card, a **Steps** card (three stages), and a right rail with **Output**, **Result summary**, **Document preview**, and **Checklist**. A **More** menu offers **Rebuild document** and **Open output folder**.
+- **Screenshots** are enabled by default for a single Service report with a switch in Step 2; the **Settings** button opens the screenshot drawer.
+- **Workbooks only** mode, extraction scope, and **Extract several reports** batch mode are in Step 1.
+- The **Document settings** drawer contains report name, document date, file name, template, draft/expand options, manual context JSON, and optional workbook overrides.
+- The **Screenshot settings** drawer contains capture scope and scale, RLS status/user/roles, mobile layout, decorative visuals, debug browser, automatic Chromium download, and the screenshot cache.
 - Batch extraction supports 2–25 reports from a single workspace and dataset. The model is extracted once; each report goes to `<output>\<name>_<8-char-id>\Report_Metadata.xlsx`, with `Batch_Summary.xlsx` at the root. A failed report is recorded in the summary without stopping the batch.
 
 ### Output and phases
