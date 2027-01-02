@@ -970,6 +970,13 @@ class WebSmokeTests(unittest.TestCase):
         page.click("#sidebarAuthBtn")
         self.assertTrue(page.is_visible("#settingsDrawer"))
 
+    def test_page_auth_status_is_not_duplicated_in_view_headers(self) -> None:
+        page = self.open_page()
+        self.assertTrue(page.is_hidden("#spStatus"))
+        self.assertNotIn("Not signed in", page.inner_text("#view-analisa"))
+        self.show_view(page, "partisi")
+        self.assertEqual(page.inner_text("#partitionSourceChip").strip(), "Not loaded")
+
     def test_analysis_view_without_credentials_shows_empty_state(self) -> None:
         page = self.open_page()
         self.show_view(page, "analisa")
