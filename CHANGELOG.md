@@ -8,7 +8,7 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 `bi-tools-main-62commits.bundle`.
 
 
-## Belum dirilis
+## 2027-01-02 - Rilis 0.17.1
 
 ### UX
 
