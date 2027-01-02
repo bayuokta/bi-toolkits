@@ -197,7 +197,7 @@ Restore: `runRestore`, `restoreLoadTargets`, `restoreRenderFiles`,
 - Picker: `compareLoadState`, `fillCompareSide`, `loadCompareDatasets`, `setCompareType`, `comparePayload`, `validateCompareForm`.
 - Options: `DEFAULT_OPTIONS`, `loadOptions`, `saveOptions`, `syncOptionControls`, `readOptionControls`, `openOptionsDialog`, `closeOptionsDialog`.
 - Job: `runCompare` (`startJob` `/api/compare/run`), `applyCompareResult`.
-- Render: `renderCompare`, `renderCompareMetrics`, `compareGroups`, `treeRow`, `renderCompareTable`, `renderCompareDetail`, `renderCompareDiff`, `renderDiffPane`.
+- Render: `renderCompare`, `renderCompareMetrics`, `compareGroups`, `treeRow`, `renderCompareTable`, `renderCompareDiff`, `renderDiffPane`.
 - Aksi: `selectCompareRow`, `validateCompare`, `exportCompare`, `generateCompareScript`, `initCompareEvents`.
 - Halaman read-only; `#cmpApply` selalu disabled.
 - Combo Workspace, Desktop, dan Semantic model di Compare memakai lazy-loader `registerComboLoader` (`combo.js`): membuka dropdown memanggil `GET /api/compare/state?t=…` (workspace/instance) atau `/api/analysis/workspaces/{id}/datasets` (model), mempertahankan pilihan yang masih ada, dan menampilkan daftar terbaru. Tidak ada tombol Reload di samping combo; footer popup combo menyediakan **Refresh list**.
@@ -329,7 +329,8 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
   `#tsdMoreMenu`, `#tsdShotDrawer`, `#tsdDocDrawer`. Tidak ada `#view-tsd`,
   `#goTsd`, `#doneToTsd`, atau `#backToExtract`.
 - Compare: panel utama full-width; `#compareOptionsDialog` tetap read-only;
-  Summary/Item details/About berada di `.compare-extra-grid`.
+  hanya metric strip, tabel hasil, dan panel Expression comparison (tanpa
+  panel Summary/Item details/About tambahan).
 - Settings: drawer kanan `#settingsDrawer.tsd-drawer--settings` (tabs
   `#tab-kredensial`/`#tab-tampilan`, panel `#set-kredensial`/`#set-tampilan`,
   judul `#titlePengaturan`, close `[data-settings-close]`). Footer sidebar

@@ -899,6 +899,15 @@ class WebSmokeTests(unittest.TestCase):
             "() => document.querySelectorAll('#cmpDiffSource .diff-line').length === 405"
         )
 
+    def test_compare_has_no_extra_summary_panels(self) -> None:
+        page = self.open_page()
+        self.show_view(page, "compare")
+        self.assertEqual(page.locator(".compare-extra-grid").count(), 0)
+        self.assertEqual(page.locator("#cmpDetail").count(), 0)
+        self.assertEqual(page.locator("#cmpSummaryBody").count(), 0)
+        self.assertTrue(page.is_visible("#compareOptions"))
+        self.assertTrue(page.is_disabled("#cmpApply"))
+
     def test_settings_has_no_catalog_or_snapshot_controls(self) -> None:
         """Pengaturan tinggal Credentials, Appearance, tanpa snapshot/catalog DB."""
 

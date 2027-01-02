@@ -1607,12 +1607,6 @@ table.data--compare tr.is-current td:first-child{ box-shadow:inset 2px 0 0 var(-
 .cmp-legend{ width:10px; height:10px; border-radius:2px; display:inline-block; border:1px solid var(--border); }
 .cmp-legend.is-source{ background:#e2f6c5; }
 .cmp-legend.is-target{ background:#ffd6d5; }
-.cmp-detail-head{ display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
-.cmp-detail-name{ margin:0; font-size:14px; font-weight:600; letter-spacing:-.01em; }
-.cmp-detail-sub{ margin:3px 0 0; font-size:11.5px; color:var(--text-3); }
-.cmp-detail-kv{ display:grid; grid-template-columns:92px minmax(0,1fr); gap:7px 10px; margin:12px 0 0; font-size:12px; }
-.cmp-detail-kv dt{ color:var(--text-3); }
-.cmp-detail-kv dd{ margin:0; color:var(--text); }
 @media (max-width:1180px){
   .layout-split--compare{ grid-template-columns:minmax(0,1fr); }
   .compare-grid{ grid-template-columns:minmax(0,1fr); }
@@ -2126,11 +2120,6 @@ html[data-theme="light"] dialog.tsd-drawer::backdrop{ background:rgba(18,25,36,.
 .compare-stack{ min-width:0; }
 .compare-source-note{ margin-top:-4px; }
 .compare-foot{ flex-wrap:wrap; justify-content:space-between; row-gap:4px; }
-.compare-extra-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; align-items:start; }
-.compare-extra-grid .panel{ min-width:0; }
-@media (max-width:1180px){
-  .compare-extra-grid{ grid-template-columns:minmax(0,1fr); }
-}
 
 /* -- Settings drawer ----------------------------------------------------- */
 .tsd-settings-tabs{ flex:none; margin:0; padding:0 16px; background:var(--surface); border-bottom:1px solid var(--border); }

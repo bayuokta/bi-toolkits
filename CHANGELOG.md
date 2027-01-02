@@ -13,7 +13,7 @@ per-commit sebelum baseline (62 commit) disimpan di luar repo sebagai
 ### UX
 
 - **Generate TSD**: halaman dirapikan menjadi kartu Source, kartu Steps (tiga tahap), rail kanan Output/Result summary/Document preview/Checklist, menu More untuk Rebuild document/Open output folder, serta drawer pengaturan Screenshot dan Dokumen. Semua kontrol lama (pemilih report/catalog, workbooks only + scope, batch, RLS, cache, manual context, workbook/template picker) tetap tersedia.
-- **Compare model**: panel hasil dibuat full-width dengan grid Summary/Item details/About; halaman tetap read-only (Apply nonaktif, hanya Generate script/Export CSV).
+- **Compare model**: panel hasil dibuat full-width mengikuti mockup (tanpa panel Summary/Item details/About tambahan); halaman tetap read-only (Apply nonaktif, hanya Generate script/Export CSV).
 - **Settings**: dibuka sebagai drawer kanan dari tombol sidebar (seperti drawer Generate TSD), bukan halaman/view baru; tab Credentials/Appearance dan penyimpanan lewat API settings yang ada tetap sama. Status akun (`Signed in`/`Not signed in`) tampil di footer sidebar dekat versi dan tetap terlihat sebagai dot ringkas saat sidebar collapse.
 
 ## 2027-01-01 - Rilis 0.17.0
