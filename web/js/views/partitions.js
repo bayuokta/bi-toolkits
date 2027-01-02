@@ -183,14 +183,7 @@ import { addLog, startJob, reportError } from "../core/jobs.js";
         state.partitionSelected = {};
         state.partitionOpen = {};
       }
-      var missing = data.credentials_missing || [];
-      setChip(
-        $("#partitionSourceChip"),
-        missing.length ? "warn" : "idle",
-        missing.length
-          ? "Not signed in"
-          : "Not loaded"
-      );
+      setChip($("#partitionSourceChip"), "idle", "Not loaded");
       $("#partitionHint").textContent = (data.hint) || "";
       partitionRender();
       if (!(data.workspaces || []).length) {

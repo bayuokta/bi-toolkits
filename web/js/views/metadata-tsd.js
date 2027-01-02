@@ -1,6 +1,6 @@
 import { getSelectItem, getSelectValue, refreshCombo, setSelectOptions, setSelectValue } from "../core/combo.js";
 import { $, $$, escapeHtml } from "../core/dom.js";
-import { fmtInt, fileMeta } from "../core/format.js";
+import { fmtInt, fileMeta, sizeText } from "../core/format.js";
 import { state } from "../core/state.js";
 import { api, apiReady } from "../core/api.js";
 import { toast, setChip } from "../core/ui.js";
@@ -486,6 +486,312 @@ function syncDocumentPanels() {
     return Boolean(checklist.report);
   }
 
+  function selectedText(id) {
+    var select = $("#" + id);
+    if (!select || select.selectedIndex < 0) return "";
+    var option = select.options[select.selectedIndex];
+    return option ? String(option.textContent || "").trim() : "";
+  }
+
+  function renderStepSummaries() {
+    var workbooksOnly = isWorkbooksOnly() || state.batchMode;
+    var summary1 = $("#tsdStep1Summary");
+    if (summary1) {
+      if (state.batchMode) {
+        var selected = batchSelectedIds().length;
+        summary1.textContent = selected
+          ? "Extract workbooks for " + fmtInt(selected) + " selected reports."
+          : "Choose at least two reports from one dataset.";
+      } else if (workbooksOnly) {
+        summary1.textContent = "Extract workbooks only from the selected source.";
+      } else {
+        summary1.textContent = state.source === "desktop"
+          ? "Extract report and semantic model metadata from the local .pbix source."
+          : "Extract report and semantic model metadata from the selected Service source.";
+      }
+    }
+    var summary2 = $("#tsdStep2Summary");
+    if (summary2) {
+      if (state.source !== "service") {
+        summary2.textContent = "Screenshots are available only from Power BI Service.";
+      } else if (workbooksOnly) {
+        summary2.textContent = "Skipped for workbooks-only runs.";
+      } else if ($("#shotEnabled") && !$("#shotEnabled").checked) {
+        summary2.textContent = "Screenshots are not included in this run.";
+      } else {
+        var reportName = selectedText("serviceReport");
+        summary2.textContent = reportName
+          ? "Capture pages and visuals (" + reportName + ")."
+          : "Choose a report in Source to enable screenshots.";
+      }
+    }
+    var summary3 = $("#tsdStep3Summary");
+    if (summary3) {
+      if (workbooksOnly) {
+        summary3.textContent = "Skipped for workbooks-only runs.";
+      } else {
+        var fileName = ($("#tsdFileName") && $("#tsdFileName").value.trim()) ||
+          "the TSD document";
+        var draft = $("#tsdDraft") && $("#tsdDraft").checked;
+        summary3.textContent = "Render " + fileName +
+          (draft ? " in draft mode (empty fields become TODO)." : " without draft mode.");
+      }
+    }
+  }
+
+  var RAIL_ICONS = {
+    "chart-column": '<use href="#i-chart-column"></use>',
+    "maximize-2": '<use href="#i-maximize-2"></use>',
+    "file-text": '<use href="#i-file-text"></use>',
+    "file-spreadsheet": '<use href="#i-file-spreadsheet"></use>',
+    "file-code": '<use href="#i-file-code"></use>'
+  };
+
+  function railIcon(name) {
+    return '<svg class="od-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (RAIL_ICONS[name] || RAIL_ICONS["file-text"]) + "</svg>";
+  }
+
+  function selectedLabel(id) {
+    return getSelectValue(id) ? selectedText(id) : "";
+  }
+
+  function railPathHtml(path) {
+    var text = String(path || "");
+    var index = Math.max(text.lastIndexOf("\\"), text.lastIndexOf("/"));
+    if (index < 0) {
+      return '<span class="tsd-path-name">' + escapeHtml(text) + "</span>";
+    }
+    return '<span class="tsd-path-dim">' + escapeHtml(text.slice(0, index + 1)) +
+      '</span><span class="tsd-path-name">' + escapeHtml(text.slice(index + 1)) + "</span>";
+  }
+
+  function currentOutputFolder() {
+    return ($("#outFolder") && $("#outFolder").value.trim()) ||
+      ($("#tsdOutFolder") && $("#tsdOutFolder").value.trim()) ||
+      (state.tsd && state.tsd.paths && state.tsd.paths.out_dir) ||
+      (state.outputs && state.outputs.folder) || "";
+  }
+
+  function planSourceText() {
+    if (state.source === "desktop") {
+      var pbix = $("#pbixPath") ? $("#pbixPath").value.trim() : "";
+      if (pbix) return pbix.split(/[\\/]/).pop();
+      return selectedLabel("desktopInstance") ||
+        "Choose a .pbix file or Desktop instance in Source.";
+    }
+    var model = selectedLabel("modelWorkspace");
+    var catalog = selectedLabel("catalog");
+    var report = selectedLabel("serviceReport");
+    var parts = [];
+    if (model || catalog) parts.push([model, catalog].filter(Boolean).join(" > "));
+    if (report) parts.push(report);
+    return parts.length
+      ? parts.join(" \u00b7 ")
+      : "Choose the report and semantic model in Source.";
+  }
+
+  function planScreenshotSub() {
+    if (state.source !== "service") {
+      return "Available only for Power BI Service reports.";
+    }
+    if (state.batchMode || isWorkbooksOnly()) {
+      return "Skipped for workbooks-only runs.";
+    }
+    var enabled = $("#shotEnabled");
+    if (!enabled || !enabled.checked || enabled.disabled) {
+      return "Not included in this run. Enable it in Step 2.";
+    }
+    var report = selectedLabel("serviceReport") || "Selected report";
+    var scope = selectedLabel("shotScope") || "Page + visual";
+    var scale = (selectedLabel("shotScale") || "1x").split(" ")[0];
+    var cache = state.tsd && state.tsd.status && state.tsd.status.cache;
+    return report + " \u00b7 " + scope + " \u00b7 " + scale +
+      (cache && cache.exists ? " \u00b7 cache ready" : "");
+  }
+
+  function planDocName() {
+    var input = $("#tsdFileName");
+    var typed = input ? input.value.trim() : "";
+    if (typed) return typed;
+    var suggested = state.tsd && state.tsd.paths && state.tsd.paths.suggested_name;
+    return suggested || "TSD document";
+  }
+
+  function planDocSub() {
+    var templatePath = $("#template") ? $("#template").value.trim() : "";
+    var templateName = templatePath
+      ? templatePath.split(/[\\/]/).pop()
+      : "template";
+    var parts = ["Template " + templateName];
+    if ($("#tsdDraft") && $("#tsdDraft").checked) parts.push("draft mode");
+    if (state.tsdManualCustom) parts.push("manual context");
+    return parts.join(" \u00b7 ");
+  }
+
+  function planItem(iconName, title, sub) {
+    return '<div class="tsd-plan-item"><span class="tsd-plan-ico" aria-hidden="true">' +
+      railIcon(iconName) + '</span><div class="tsd-plan-text"><strong>' +
+      escapeHtml(title) + "</strong><span>" + escapeHtml(sub) + "</span></div></div>";
+  }
+
+  function destinationHtml(folder) {
+    return '<div class="tsd-dest"><div class="tsd-dest-label">Output folder</div>' +
+      '<div class="tsd-dest-row"><span class="tsd-path" title="' + escapeHtml(folder) + '">' +
+      railPathHtml(folder || "Not set") +
+      '</span><button type="button" class="tsd-linkbtn" data-tsd-action="pick-folder">Change folder</button></div></div>';
+  }
+
+  function renderTsdPlanHtml() {
+    var workbooksOnly = isWorkbooksOnly() || state.batchMode;
+    var folder = currentOutputFolder();
+    var extractTitle = state.batchMode
+      ? "Extract metadata (batch)"
+      : (workbooksOnly ? "Extract workbooks only" : "Extract metadata");
+    var extractSub = planSourceText();
+    if (state.batchMode) {
+      var count = batchSelectedIds().length;
+      extractSub = (count ? fmtInt(count) + " selected reports" : "Choose reports in Step 1.") +
+        " \u00b7 " + extractSub;
+    }
+    var shotEnabled = $("#shotEnabled");
+    var shotOn = shotEnabled && shotEnabled.checked && !shotEnabled.disabled;
+    var shotTitle = state.source !== "service"
+      ? "Screenshots unavailable"
+      : (workbooksOnly ? "Screenshots skipped"
+        : (shotOn ? "Capture screenshots" : "Screenshots not included"));
+    var docTitle = workbooksOnly
+      ? "TSD document skipped"
+      : "Write " + planDocName();
+    var outputText = (state.tsd && state.tsd.status && state.tsd.status.output &&
+      state.tsd.status.output.text) || "No TSD document yet.";
+    var html = '<div class="tsd-plan">' +
+      planItem("chart-column", extractTitle, extractSub) +
+      planItem("maximize-2", shotTitle, planScreenshotSub()) +
+      planItem("file-text", docTitle,
+        workbooksOnly ? "Skipped for workbooks-only runs." : planDocSub()) +
+      "</div>";
+    html += destinationHtml(folder);
+    html += '<p class="helper" id="tsdOutputState">' + escapeHtml(outputText) + "</p>";
+    html += '<p class="helper">Press <strong>Generate TSD</strong> to run all three steps.</p>';
+    return html;
+  }
+
+  function railFileEntry(entry, fallbackPath) {
+    if (entry) return entry;
+    if (!fallbackPath) return null;
+    return { exists: true, path: fallbackPath, modified: "", size: 0 };
+  }
+
+  function railFileRow(name, entry, action, metaId, openId, iconName) {
+    var exists = Boolean(entry && entry.exists);
+    var meta = exists ? fileMeta(entry) : "Not created";
+    return '<div class="tsd-file-row"><span class="tsd-file-ico" aria-hidden="true">' +
+      railIcon(iconName) + '</span><div class="tsd-file-text"><div class="tsd-file-name">' +
+      escapeHtml(name) + '</div><div class="tsd-file-meta" id="' + metaId + '">' +
+      escapeHtml(meta) + '</div></div><button class="btn btn-sm" id="' + openId +
+      '" type="button" data-tsd-action="' + action + '"' +
+      (exists ? "" : " disabled") + ">Open</button></div>";
+  }
+
+  function renderTsdResultHtml() {
+    var last = state.tsdLastResult || {};
+    var extract = state.tsdExtractStats || {};
+    var outputs = state.outputs || {};
+    var tsdStatus = (state.tsd && state.tsd.status && state.tsd.status.output) || {};
+    var folder = currentOutputFolder();
+    var reportEntry = railFileEntry(
+      outputs.report,
+      $("#reportWorkbook") ? $("#reportWorkbook").value.trim() : ""
+    );
+    var modelEntry = railFileEntry(
+      outputs.model,
+      $("#modelWorkbook") ? $("#modelWorkbook").value.trim() : ""
+    );
+    var tsdPath = tsdStatus.path || last.output || state.tsdOutputPath || "";
+    var tsdEntry = railFileEntry(
+      tsdStatus.exists ? tsdStatus : null,
+      tsdPath
+    );
+    if (tsdEntry && (last.output || tsdStatus.exists)) tsdEntry.exists = true;
+
+    var tables = last.tables != null ? last.tables : extract.tables;
+    var columns = extract.columns != null ? extract.columns : null;
+    var measures = last.measures != null ? last.measures : extract.measures;
+    var pages = last.pages != null ? last.pages : extract.pages;
+    var shotPages = last.screenshot_pages;
+    var cache = state.tsd && state.tsd.status && state.tsd.status.cache;
+    var shotText = shotPages != null
+      ? fmtInt(shotPages) + " pages"
+      : (cache && cache.exists ? "Cached" : "-");
+    var sizeBytes = last.size != null ? last.size : (tsdEntry ? tsdEntry.size : 0);
+    var stats = [
+      ["Tables", "tsdStatTables", tables == null ? "-" : fmtInt(tables)],
+      ["Columns", "tsdStatColumns", columns == null ? "-" : fmtInt(columns)],
+      ["Measure", "tsdStatMeasures", measures == null ? "-" : fmtInt(measures)],
+      ["Report pages", "tsdStatPages", pages == null ? "-" : fmtInt(pages)],
+      ["Screenshots", "tsdStatScreenshots", shotText],
+      ["TSD size", "tsdStatSize", sizeBytes ? sizeText(sizeBytes) : "-"]
+    ];
+    var html = '<div class="tsd-stats">' + stats.map(function (item) {
+      return '<div class="tsd-stat"><span class="k">' + escapeHtml(item[0]) +
+        '</span><span class="v" id="' + item[1] + '">' + escapeHtml(item[2]) + "</span></div>";
+    }).join("") + "</div>";
+    if (last.todos != null) {
+      html += '<p class="tsd-note">' + (last.todos
+        ? fmtInt(last.todos) + " fields are marked <strong>TODO</strong> because they are empty in the manual context."
+        : "No TODO fields in this document.") + "</p>";
+    } else if (!last.output) {
+      html += '<p class="tsd-note">The last document is available. Run Generate TSD to refresh the statistics.</p>';
+    }
+    html += '<div class="tsd-dsec-title">Files</div><div class="tsd-files">' +
+      railFileRow("Report_Metadata.xlsx", reportEntry, "open-report",
+        "metaReport", "openReport", "file-spreadsheet") +
+      railFileRow("Semantic_Model_Metadata.xlsx", modelEntry, "open-model",
+        "metaModel", "openModel", "file-spreadsheet") +
+      railFileRow("TSD_Report.html", tsdEntry, "open-tsd",
+        "metaTsd", "openTsd", "file-code") +
+      "</div>";
+    html += destinationHtml(folder);
+    html += '<div class="tsd-result-actions">' +
+      '<button type="button" class="btn" id="previewOpenTsd" data-tsd-action="open-tsd"' +
+      (tsdEntry && tsdEntry.exists ? "" : " disabled") + ">Open document</button>" +
+      '<button type="button" class="btn" id="openFolder" data-tsd-action="open-folder"' +
+      (folder ? "" : " disabled") + ">Open folder</button></div>";
+    html += '<p class="helper" id="tsdOutputState">' +
+      escapeHtml(tsdStatus.text || "TSD document ready.") + "</p>";
+    return html;
+  }
+
+  export function renderTsdRail() {
+    var plan = $("#tsdRailPlan");
+    var preview = $("#tsdPreview");
+    var title = $("#tsdRailTitle");
+    var chip = $("#tsdRailChip");
+    if (!plan || !preview || !title || !chip) return;
+    var outputStatus = state.tsd && state.tsd.status && state.tsd.status.output;
+    var hasResult = Boolean(state.tsdLastResult) ||
+      Boolean(outputStatus && outputStatus.exists) ||
+      Boolean(state.tsdExtractStats);
+    if (hasResult) {
+      plan.hidden = true;
+      plan.innerHTML = "";
+      preview.hidden = false;
+      preview.innerHTML = renderTsdResultHtml();
+      title.textContent = "Result";
+      chip.hidden = false;
+      chip.className = "chip chip-ok";
+      chip.textContent = "Done";
+    } else {
+      preview.hidden = true;
+      preview.innerHTML = "";
+      plan.hidden = false;
+      plan.innerHTML = renderTsdPlanHtml();
+      title.textContent = "What will happen";
+      chip.hidden = true;
+    }
+  }
+
   export function renderRunAction() {
     var workbooksOnly = isWorkbooksOnly() || state.batchMode;
     var label = $("#runExtractLabel");
@@ -516,6 +822,8 @@ function syncDocumentPanels() {
     if ($("#runTsd")) $("#runTsd").hidden = workbooksOnly || !hasReportWorkbook();
     syncDocumentPanels();
     renderScreenshotTarget();
+    renderStepSummaries();
+    renderTsdRail();
     applyWorkflowPhases();
   }
 
@@ -682,14 +990,27 @@ function syncDocumentPanels() {
     var report = result.report || null;
     var model = result.model || null;
     var batch = result.batch || [];
-    if (!report && !model && !batch.length) {
-      setChip($("#outputState"), "idle", "No results");
-      return;
-    }
+    if (!report && !model && !batch.length) return;
     state.extractReady = Boolean(result.report_out) && !batch.length;
     if (result.report_out) $("#reportWorkbook").value = result.report_out;
     if (result.model_out) $("#modelWorkbook").value = result.model_out;
-    setChip($("#outputState"), "ok", "Done");
+    state.tsdExtractStats = {
+      tables: model ? model.tables : null,
+      columns: model
+        ? model.columns
+        : (report ? report.columns : null),
+      measures: model
+        ? model.measures
+        : (report ? report.measures : null),
+      pages: report
+        ? report.pages
+        : (batch.length
+          ? batch.reduce(function (total, row) {
+            return total + (Number(row.Pages) || 0);
+          }, 0)
+          : null),
+      relationships: model ? model.relationships : null
+    };
     $("#extractDone").hidden = false;
     var notes = [];
     if (batch.length) notes.push(batch.length + " reports");
@@ -709,26 +1030,8 @@ function syncDocumentPanels() {
     }
     $("#phaseStateExtract").textContent = "Done · " + stepParts.join(" · ");
     applyWorkflowPhases();
-    $("#summaryEmpty").hidden = true;
-    $("#summaryBody").hidden = false;
-    $("#sumTables").textContent = model ? model.tables : "—";
-    $("#sumColumns").textContent = model
-      ? model.columns
-      : (report ? report.columns : "—");
-    $("#sumMeasures").textContent = model
-      ? model.measures
-      : (report ? report.measures : "—");
-    $("#sumPages").textContent = report
-      ? report.pages
-      : (batch.length
-        ? batch.reduce(function (total, row) {
-          return total + (Number(row.Pages) || 0);
-        }, 0)
-        : "-");
-    $("#sumRelations").textContent = model ? model.relationships : "—";
     if (result.model_error) addLog("Note: " + result.model_error, "warn");
     renderRunAction();
-    // Workbook paths now exist; refresh the checklist and document state.
     inspectTsd();
   }
 
@@ -740,7 +1043,6 @@ function syncDocumentPanels() {
     $("#extractRunPct").textContent = "";
     $("#extractRunLabel").textContent = label || "Preparing workflow…";
     $("#phaseStateExtract").textContent = "Running…";
-    setChip($("#outputState"), "warn", "Running");
     if (state.extractTimer) window.clearInterval(state.extractTimer);
     var progress = 6;
     state.extractTimer = window.setInterval(function () {
@@ -857,15 +1159,6 @@ function syncDocumentPanels() {
     };
   }
 
-  function markChecklist(chipId, textId, label, ok, okText, idleText) {
-    var chip = $("#" + chipId);
-    if (!chip) return;
-    chip.className = "chip " + (ok ? "chip-ok" : "chip-idle");
-    chip.innerHTML = '<span class="dot"></span>' + label;
-    var text = $("#" + textId);
-    if (text) text.textContent = ok ? okText : idleText;
-  }
-
   export function renderTsdState(data) {
     state.tsd = data;
     var form = data.form || {};
@@ -906,11 +1199,6 @@ function syncDocumentPanels() {
       (status.report && status.report.text) || "Not selected";
     $("#modelWorkbookStatus").textContent =
       (status.model && status.model.text) || "Unused";
-    $("#tsdOutputState").textContent =
-      (status.output && status.output.text) || "No TSD document yet.";
-    $("#metaTsd").textContent = fileMeta(status.output);
-    $("#openTsd").disabled = !(status.output && status.output.exists);
-
     var cache = status.cache || {};
     $("#shotCacheStatus").textContent = cache.exists
       ? (cache.summary)
@@ -922,39 +1210,10 @@ function syncDocumentPanels() {
       $("#shotEnabled").checked ? "ok" : "idle",
       $("#shotEnabled").checked ? "Active" : "Inactive"
     );
-
-    var checklist = data.checklist || {};
-    markChecklist(
-      "checkReport", "checkReportText", "Report workbook",
-      Boolean(checklist.report), "available", "not selected"
-    );
-    markChecklist(
-      "checkModel", "checkModelText", "Model workbook",
-      Boolean(checklist.model), "available", "optional"
-    );
-    markChecklist(
-      "checkTemplate", "checkTemplateText", "Template",
-      Boolean(checklist.template), "found", "not found"
-    );
-    markChecklist(
-      "checkContext", "checkContextText", "Manual context",
-      Boolean(checklist.manual), "available", "optional"
-    );
-
     var output = status.output || {};
     if (output.exists) {
       state.tsdOutputPath = paths.out_file || output.path || state.tsdOutputPath;
-      $("#tsdPreviewEmpty").hidden = true;
-      $("#tsdPreview").hidden = false;
-      $("#openTsd").disabled = false;
-      if (!state.tsdLastResult) {
-        $("#tsdTodoNote").textContent =
-          "The last document is available. Run Generate TSD to refresh the statistics.";
-      }
     } else if (!state.tsdLastResult) {
-      $("#tsdPreviewEmpty").hidden = false;
-      $("#tsdPreview").hidden = true;
-      $("#openTsd").disabled = true;
       state.tsdOutputPath = paths.out_file || "";
     }
     renderRunAction();
@@ -1009,24 +1268,6 @@ function syncDocumentPanels() {
     if (result.state) renderTsdState(result.state);
     var pages = result.pages || 0;
     var visuals = result.visuals || 0;
-    var todos = result.todos || 0;
-    $("#tsdStatSections").textContent = "6";
-    $("#tsdStatPages").textContent = pages;
-    $("#tsdStatVisuals").textContent = visuals;
-    $("#tsdStatTables").textContent = result.tables == null ? "—" : result.tables;
-    $("#tsdStatMeasures").textContent = result.measures == null ? "—" : result.measures;
-    $("#tsdStatTodos").textContent = todos;
-    $("#tsdTodoNote").innerHTML = todos
-      ? (todos + " fields are marked <strong>TODO</strong> because they are empty in the manual context.")
-      : "No TODO fields in this document.";
-    var hasShots = Boolean(result.screenshot_root);
-    $("#tsdShotRow").hidden = !hasShots;
-    if (hasShots) {
-      $("#tsdShotVal").textContent =
-        (result.screenshot_pages || 0) + " pages · " +
-        (result.screenshot_visuals || 0) + " visuals · " +
-        (result.screenshot_mobile || 0) + " mobile";
-    }
     if (result.screenshot_error) {
       $("#shotCacheStatus").textContent =
         "Screenshot capture failed: " + result.screenshot_error;
@@ -1034,17 +1275,13 @@ function syncDocumentPanels() {
       addLog("Screenshot capture skipped: " + result.screenshot_error, "warn");
     }
     state.tsdOutputPath = result.output || state.tsdOutputPath;
-    $("#tsdPreviewEmpty").hidden = true;
-    $("#tsdPreview").hidden = false;
-    $("#metaTsd").textContent = "Created";
-    $("#openTsd").disabled = false;
     $("#tsdBar").style.width = "100%";
     $("#tsdRunPct").textContent = "100%";
     state.tsdRunning = false;
     state.tsdFailed = false;
     $("#phaseStateDoc").textContent = "Document ready";
     toast("TSD created: " + pages + " pages / " + visuals + " visuals");
-    applyWorkflowPhases();
+    renderRunAction();
   }
 
   export function runTsd() {

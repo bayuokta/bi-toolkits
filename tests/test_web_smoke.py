@@ -38,7 +38,6 @@ VIEWS = {
     "compare": "Compare model",
     "backup": "Backup and Restore",
     "partisi": "Semantic model partitions",
-    "pengaturan": "Settings",
 }
 
 
@@ -341,26 +340,46 @@ class WebSmokeTests(unittest.TestCase):
         self.show_view(page, "ekstraksi")
         self.assertTrue(page.is_visible("#metaSteps"))
         self.assertEqual(page.locator("#metaSteps [data-meta-step]").count(), 3)
+        self.assertTrue(page.is_visible("#tsdRailCard"))
+        self.assertTrue(page.is_visible("#tsdRailPlan"))
+        self.assertFalse(page.is_visible("#tsdPreview"))
+        self.assertEqual(page.text_content("#tsdRailTitle").strip(), "What will happen")
+        plan_text = page.text_content("#tsdRailPlan")
+        self.assertIn("Extract metadata", plan_text)
+        self.assertIn("Output folder", plan_text)
+        self.assertEqual(page.locator("#tsdOutputPanel").count(), 0)
+        self.assertEqual(page.locator("#summaryBody").count(), 0)
         self.assertTrue(page.is_visible("#runExtract"))
         self.assertTrue(page.is_visible("#runExtractLabel"))
         self.assertEqual(page.inner_text("#runExtractLabel"), "Generate TSD")
         self.assertTrue(page.is_visible("#shotEnabled"))
         self.assertTrue(page.is_hidden("#scope"))
-        page.click("#advancedWorkbooks summary")
+        self.assertTrue(page.is_visible("#advancedWorkbooks"))
         self.assertTrue(page.is_visible("#extractionOnly"))
-        self.assertEqual(page.locator("#advancedOptions").get_attribute("open"), None)
         # The screenshot target follows Source; there is no separate picker.
         self.assertEqual(page.locator("#shotWorkspace").count(), 0)
         self.assertEqual(page.locator("#shotReport").count(), 0)
-        page.click("#advancedOptions summary")
         page.click("#srcBtnDesktop")
         self.assertTrue(page.is_disabled("#shotEnabled"))
         self.assertIn("Desktop", page.inner_text("#shotTarget"))
+        page.click("#srcBtnService")
+        page.click("#tsdShotSettingsBtn")
+        self.assertTrue(page.is_visible("#tsdShotDrawer"))
+        self.assertTrue(page.is_visible("#shotPanel"))
+        page.click("#tsdShotDrawer [data-tsd-close]")
+        self.assertFalse(page.is_visible("#tsdShotDrawer"))
+        page.click("#tsdDocSettingsBtn")
+        self.assertTrue(page.is_visible("#tsdDocDrawer"))
+        self.assertTrue(page.is_visible("#documentPanel"))
+        page.click("#tsdDocDrawer [data-tsd-close]")
+        page.click("#tsdMoreBtn")
+        self.assertTrue(page.is_visible("#tsdMoreMenu"))
+        page.keyboard.press("Escape")
+        self.assertFalse(page.is_visible("#tsdMoreMenu"))
 
     def test_workbooks_only_switches_the_action_label(self) -> None:
         page = self.open_page()
         self.show_view(page, "ekstraksi")
-        page.click("#advancedWorkbooks summary")
         page.check("#extractionOnly")
         self.assertEqual(page.inner_text("#runExtractLabel"), "Extract workbooks")
         self.assertFalse(page.is_hidden("#scopeRow"))
@@ -489,6 +508,15 @@ class WebSmokeTests(unittest.TestCase):
         self.assertIn("TSD document", page.inner_text("#extractDoneText"))
         self.assertEqual(page.inner_text("#tsdStatPages"), "2")
         self.assertTrue(page.is_visible("#tsdPreview"))
+        self.assertFalse(page.is_visible("#tsdRailPlan"))
+        self.assertEqual(page.text_content("#tsdRailTitle").strip(), "Result")
+        self.assertTrue(page.is_visible("#tsdRailChip"))
+        self.assertEqual(
+            page.evaluate(
+                "() => getComputedStyle(document.querySelector('#tsdPreview')).gap"
+            ),
+            "12px",
+        )
         logs = page.evaluate(
             """async () => (await import('/js/core/state.js')).state.logs
                 .map((entry) => entry.text)"""
@@ -515,7 +543,7 @@ class WebSmokeTests(unittest.TestCase):
     def test_rls_fields_follow_dataset_status(self) -> None:
         page = self.open_page()
         self.show_view(page, "ekstraksi")
-        page.click("#advancedOptions summary")
+        page.click("#tsdShotSettingsBtn")
         page.evaluate(
             """async () => {
                 const combo = await import('/js/core/combo.js');
@@ -889,24 +917,83 @@ class WebSmokeTests(unittest.TestCase):
             "() => document.querySelectorAll('#cmpDiffSource .diff-line').length === 405"
         )
 
+    def test_compare_has_no_extra_summary_panels(self) -> None:
+        page = self.open_page()
+        self.show_view(page, "compare")
+        self.assertEqual(page.locator(".compare-extra-grid").count(), 0)
+        self.assertEqual(page.locator("#cmpDetail").count(), 0)
+        self.assertEqual(page.locator("#cmpSummaryBody").count(), 0)
+        self.assertTrue(page.is_visible("#compareOptions"))
+        self.assertTrue(page.is_disabled("#cmpApply"))
+
     def test_settings_has_no_catalog_or_snapshot_controls(self) -> None:
         """Pengaturan tinggal Credentials, Appearance, tanpa snapshot/catalog DB."""
 
         page = self.open_page()
-        self.show_view(page, "pengaturan")
+        page.click("#openSettingsBtn")
+        self.assertTrue(page.is_visible("#settingsDrawer"))
+        self.assertEqual(page.locator("#view-pengaturan").count(), 0)
         self.assertEqual(page.locator("#tab-katalog").count(), 0)
         self.assertEqual(page.locator("#set-katalog").count(), 0)
         self.assertEqual(page.locator("#snapshotSource").count(), 0)
         self.assertEqual(page.locator("#dbPath").count(), 0)
         self.assertTrue(page.is_visible("#tab-kredensial"))
         self.assertTrue(page.is_visible("#tab-tampilan"))
+        page.click("#tab-tampilan")
+        self.assertTrue(page.is_visible("#set-tampilan"))
+        self.assertFalse(page.is_visible("#set-kredensial"))
+        page.click("#settingsDrawer [data-settings-close]")
+        self.assertFalse(page.is_visible("#settingsDrawer"))
 
     def test_interface_is_english_only(self) -> None:
         page = self.open_page()
-        self.show_view(page, "pengaturan")
+        page.click("#openSettingsBtn")
         self.assertEqual(page.get_attribute("html", "lang"), "en")
         self.assertEqual(page.locator(".theme-card[data-language]").count(), 0)
         self.assertEqual(page.inner_text("#titlePengaturan").strip(), "Settings")
+
+    def test_sidebar_account_status_opens_settings_and_stays_in_collapsed_rail(self) -> None:
+        page = self.open_page()
+        self.assertTrue(page.is_visible("#sidebarAuthBtn"))
+        self.assertTrue(page.is_visible("#sidebarAuthLabel"))
+        self.assertIn("open Settings", page.get_attribute("#sidebarAuthBtn", "title"))
+        page.wait_for_function(
+            "() => { var b = document.querySelector('#sidebarAuthBtn');"
+            " return b && (b.classList.contains('is-signed-in')"
+            " || b.classList.contains('is-signed-out')); }"
+        )
+        self.assertEqual(
+            page.evaluate(
+                "() => getComputedStyle(document.querySelector('#sidebarAuthBtn .side-auth-dot'), '::after').animationName"
+            ),
+            "sideAuthRadar",
+        )
+        page.evaluate("() => document.documentElement.classList.add('no-motion')")
+        self.assertEqual(
+            page.evaluate(
+                "() => getComputedStyle(document.querySelector('#sidebarAuthBtn .side-auth-dot'), '::after').animationName"
+            ),
+            "none",
+        )
+        page.evaluate("() => document.documentElement.classList.remove('no-motion')")
+        page.click("#sidebarAuthBtn")
+        self.assertTrue(page.is_visible("#settingsDrawer"))
+        page.click("#settingsDrawer [data-settings-close]")
+        self.assertFalse(page.is_visible("#settingsDrawer"))
+        page.click("#sidebarToggle")
+        self.assertTrue(page.is_visible("#sidebarAuthBtn"))
+        self.assertFalse(page.is_visible("#sidebarAuthLabel"))
+        self.assertTrue(page.is_hidden("#appVersion"))
+        self.assertIn("open Settings", page.get_attribute("#sidebarAuthBtn", "title"))
+        page.click("#sidebarAuthBtn")
+        self.assertTrue(page.is_visible("#settingsDrawer"))
+
+    def test_page_auth_status_is_not_duplicated_in_view_headers(self) -> None:
+        page = self.open_page()
+        self.assertTrue(page.is_hidden("#spStatus"))
+        self.assertNotIn("Not signed in", page.inner_text("#view-analisa"))
+        self.show_view(page, "partisi")
+        self.assertEqual(page.inner_text("#partitionSourceChip").strip(), "Not loaded")
 
     def test_analysis_view_without_credentials_shows_empty_state(self) -> None:
         page = self.open_page()

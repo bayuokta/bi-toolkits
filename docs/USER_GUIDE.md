@@ -43,14 +43,11 @@ Supported report definitions are **PBIR** and **PBIR-Legacy** (`report.json`). L
 
 ### Options
 
-- **Screenshots** are enabled by default for a single Service report and can be toggled beside the main action button.
-- **Advanced options** contain:
-  - report name and document options;
-  - manual context JSON path;
-  - output folder;
-  - optional overrides for workbooks and template;
-  - screenshot settings (scope pages/visuals/both, scale, mobile, decorative visuals, automatic Chromium download, bookmark probing);
-  - **Workbooks only** mode and **Extract several reports** batch mode.
+- The page is organized as a **Source** card, a **Steps** card (three stages), and a single right rail card **What will happen** that switches to the plan (steps + output folder) or the result (stats, files, output folder). A **More** menu offers **Rebuild document** and **Open output folder**.
+- **Screenshots** are enabled by default for a single Service report with a switch in Step 2; the **Settings** button opens the screenshot drawer.
+- **Workbooks only** mode, extraction scope, and **Extract several reports** batch mode are in Step 1.
+- The **Document settings** drawer contains report name, document date, file name, template, draft/expand options, manual context JSON, and optional workbook overrides.
+- The **Screenshot settings** drawer contains capture scope and scale, RLS status/user/roles, mobile layout, decorative visuals, debug browser, automatic Chromium download, and the screenshot cache.
 - Batch extraction supports 2–25 reports from a single workspace and dataset. The model is extracted once; each report goes to `<output>\<name>_<8-char-id>\Report_Metadata.xlsx`, with `Batch_Summary.xlsx` at the root. A failed report is recorded in the summary without stopping the batch.
 
 ### Output and phases
@@ -275,7 +272,7 @@ Separate from this page, the **Model analysis** page has column/measure lineage 
 
 - **Microsoft 365 sign-in** is required for live workspace lists and Service actions.
 - **Outputs** default to `outputs\` beside the app/repository; if the folder is read-only, `%LOCALAPPDATA%\BI Tools\outputs`.
-- **Settings**: `data\settings.json` (or fallback under `%LOCALAPPDATA%\BI Tools\data`). Legacy QSettings values are migrated once on first run.
+- **Settings**: opens as a right-side drawer from the sidebar. Preferences live in `data\settings.json` (or fallback under `%LOCALAPPDATA%\BI Tools\data`). Legacy QSettings values are migrated once on first run.
 - **Console dock** shows job logs (SSE), server session logs, and UI action/error logs. **Verbose** reveals debug lines; token/secret/RLS fields are redacted.
 - Only one server instance runs at a time; launching again opens the existing server link.
 - Local API access is protected by a one-time bootstrap token exchanged for an `HttpOnly`, `SameSite=Strict` cookie. `Host` and `Origin` are validated; there is no CORS.

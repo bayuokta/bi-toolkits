@@ -129,6 +129,7 @@ import {
   renderModelAvailability,
   renderRlsState,
   renderRunAction,
+  renderTsdRail,
   renderTsdState,
   runAll,
   runTsd,
@@ -202,21 +203,39 @@ function applyTheme(mode, announce) {
     }
   }
 
+function openTsdDrawer(id) {
+    var dialog = $("#" + id);
+    if (dialog && !dialog.open) dialog.showModal();
+  }
+
+  function closeTsdMenu(focusButton) {
+    var menu = $("#tsdMoreMenu");
+    var button = $("#tsdMoreBtn");
+    if (!menu || !button) return;
+    menu.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (focusButton) button.focus();
+  }
+
 function scrollToPhase(name) {
     state.metaStep = name;
     applyWorkflowPhases();
-    if (name === "shots" || name === "document") {
-      var advanced = $("#advancedOptions");
-      if (advanced && !advanced.open) advanced.open = true;
+    if (name === "shots") {
+      openTsdDrawer("tsdShotDrawer");
+      return;
     }
-    var target = name === "extract"
-      ? $("#sourcePanel")
-      : (name === "shots" ? $("#shotPanel") : $("#documentPanel"));
+    if (name === "document") {
+      openTsdDrawer("tsdDocDrawer");
+      return;
+    }
+    var target = $("#sourcePanel");
     if (target && target.scrollIntoView) {
       target.scrollIntoView({
         behavior: state.motion ? "smooth" : "auto",
         block: "start"
       });
+      target.classList.add("is-flash-source");
+      window.setTimeout(function () { target.classList.remove("is-flash-source"); }, 900);
     }
   }
 
@@ -240,13 +259,33 @@ function setSource(source) {
   }
 
 
+  var settingsUi = { tab: "", opener: null };
+
   function showSettingsTab(name) {
-    $$("#view-pengaturan .tabs [role='tab']").forEach(function (tab) {
-      tab.setAttribute("aria-selected", tab.dataset.tab === name ? "true" : "false");
+    var tabs = $$("#settingsDrawer .tabs [role='tab']");
+    if (!name && tabs.length) name = tabs[0].dataset.tab;
+    settingsUi.tab = name || "";
+    tabs.forEach(function (tab) {
+      var active = tab.dataset.tab === settingsUi.tab;
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+      tab.tabIndex = active ? 0 : -1;
     });
-    $$("[role='tabpanel']", $("#view-pengaturan")).forEach(function (panel) {
-      panel.hidden = panel.id !== "set-" + name;
+    $$("[role='tabpanel']", $("#settingsDrawer")).forEach(function (panel) {
+      panel.hidden = panel.id !== "set-" + settingsUi.tab;
     });
+  }
+
+  function openSettingsDrawer(opener) {
+    var dialog = $("#settingsDrawer");
+    if (!dialog) return;
+    if (opener) settingsUi.opener = opener;
+    showSettingsTab(settingsUi.tab);
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function closeSettingsDrawer() {
+    var dialog = $("#settingsDrawer");
+    if (dialog && dialog.open) dialog.close();
   }
 
   // -- integrasi server lokal -------------------------------------------
@@ -351,6 +390,28 @@ function savePreference(part, payload) {
     });
   }
 
+  function renderSidebarAuth(auth) {
+    var button = $("#sidebarAuthBtn");
+    if (!button) return;
+    var signedIn = Boolean(auth && auth.signed_in);
+    var account = String((auth && auth.account) || "").trim();
+    var label = signedIn ? "Signed in" : "Not signed in";
+    var detail = signedIn
+      ? (account || "Microsoft 365 account")
+      : "Click to sign in";
+    var title = signedIn
+      ? "Signed in" + (account ? " as " + account : "") + " — open Settings"
+      : "Not signed in — open Settings";
+    button.classList.toggle("is-signed-in", signedIn);
+    button.classList.toggle("is-signed-out", !signedIn);
+    button.title = title;
+    button.setAttribute("aria-label", title);
+    var labelEl = $("#sidebarAuthLabel");
+    if (labelEl) labelEl.textContent = label;
+    var accountEl = $("#sidebarAuthAccount");
+    if (accountEl) accountEl.textContent = detail;
+  }
+
   function renderSettings(data) {
     state.settings = data;
     state.applying = true;
@@ -369,6 +430,7 @@ function savePreference(part, payload) {
       data.auth.signed_in ? "ok" : (data.auth.tone === "warn" ? "warn" : "idle"),
       data.auth.signed_in ? "Signed in" : "Not signed in"
     );
+    renderSidebarAuth(data.auth);
     $("#signIn").disabled = data.auth.signed_in;
     $("#signOut").disabled = !data.auth.signed_in;
     $("#connResult").textContent = (data.auth.status);
@@ -706,27 +768,95 @@ function browseRow(name, target, isDir, selected) {
     $("#runExtract").addEventListener("click", runAll);
     $("#runTsd").addEventListener("click", runTsd);
 
+    if ($("#tsdMoreBtn")) {
+      $("#tsdMoreBtn").addEventListener("click", function (event) {
+        event.stopPropagation();
+        var menu = $("#tsdMoreMenu");
+        var opening = menu.hidden;
+        menu.hidden = !opening;
+        this.setAttribute("aria-expanded", String(opening));
+      });
+      $("#tsdMoreMenu").addEventListener("click", function (event) {
+        if (event.target.closest("[role='menuitem']")) closeTsdMenu(false);
+      });
+      document.addEventListener("click", function (event) {
+        var menu = $("#tsdMoreMenu");
+        if (!menu || menu.hidden) return;
+        if (menu.contains(event.target) || $("#tsdMoreBtn").contains(event.target)) return;
+        closeTsdMenu(false);
+      });
+      document.addEventListener("keydown", function (event) {
+        var menu = $("#tsdMoreMenu");
+        if (event.key === "Escape" && menu && !menu.hidden) closeTsdMenu(true);
+      });
+    }
+    if ($("#tsdMenuOpenFolder")) {
+      $("#tsdMenuOpenFolder").addEventListener("click", revealOutputFolder);
+    }
+    if ($("#tsdEditSourceBtn")) {
+      $("#tsdEditSourceBtn").addEventListener("click", function () {
+        var card = $("#sourcePanel");
+        if (card && card.scrollIntoView) {
+          card.scrollIntoView({ behavior: state.motion ? "smooth" : "auto", block: "center" });
+          card.classList.add("is-flash-source");
+          window.setTimeout(function () { card.classList.remove("is-flash-source"); }, 900);
+        }
+        var target = state.source === "desktop"
+          ? ($("#pbixPath").value.trim() ? $("#pickPbix") : $("#pbixPath"))
+          : $("#modelWorkspace");
+        var host = target && target.closest ? target.closest(".select") : null;
+        var trigger = host ? host.querySelector(".combo-button") : null;
+        var focusTarget = trigger || target;
+        if (focusTarget && focusTarget.focus) focusTarget.focus({ preventScroll: true });
+      });
+    }
+    [["tsdShotSettingsBtn", "tsdShotDrawer"], ["tsdDocSettingsBtn", "tsdDocDrawer"]].forEach(function (pair) {
+      var button = $("#" + pair[0]);
+      if (button) {
+        button.addEventListener("click", function () { openTsdDrawer(pair[1]); });
+      }
+    });
+    ["tsdShotDrawer", "tsdDocDrawer"].forEach(function (id) {
+      var dialog = $("#" + id);
+      if (!dialog) return;
+      dialog.addEventListener("click", function (event) {
+        if (event.target === dialog) dialog.close();
+      });
+    });
+    $$("#view-ekstraksi [data-tsd-close]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var dialog = button.closest("dialog");
+        if (dialog) dialog.close();
+      });
+    });
+
     $$("#metaSteps [data-meta-step]").forEach(function (button) {
       button.addEventListener("click", function () {
         scrollToPhase(button.dataset.metaStep);
       });
     });
 
-    $("#openReport").addEventListener("click", function () { openOutput("report"); });
-    $("#openModel").addEventListener("click", function () { openOutput("model"); });
-    $("#openFolder").addEventListener("click", function () { revealOutputFolder(); });
-    $("#openTsd").addEventListener("click", openTsdDocument);
-    $("#previewOpenTsd").addEventListener("click", openTsdDocument);
-    $("#pickFolder").addEventListener("click", function () {
-      openFolderPicker($("#outFolder").value, function (folder) {
-        savePreference("extraction", { out_dir: folder }).then(function () {
-          $("#outFolder").value = folder;
-          loadOutputs();
-          inspectTsd();
-          toast("Output folder saved");
-        });
+    if ($("#tsdRailBody")) {
+      $("#tsdRailBody").addEventListener("click", function (event) {
+        var trigger = event.target.closest("[data-tsd-action]");
+        if (!trigger) return;
+        var action = trigger.getAttribute("data-tsd-action");
+        if (action === "open-report") openOutput("report");
+        else if (action === "open-model") openOutput("model");
+        else if (action === "open-folder") revealOutputFolder();
+        else if (action === "open-tsd") openTsdDocument();
+        else if (action === "pick-folder") {
+          openFolderPicker($("#outFolder").value, function (folder) {
+            savePreference("extraction", { out_dir: folder }).then(function () {
+              $("#outFolder").value = folder;
+              loadOutputs();
+              inspectTsd();
+              toast("Output folder saved");
+            });
+          });
+        }
       });
-    });
+    }
 
     $("#loadContext").addEventListener("click", function () { loadTsdManual(false); });
     $("#saveContext").addEventListener("click", function () {
@@ -761,7 +891,6 @@ function browseRow(name, target, isDir, selected) {
     });
     $("#captureScreenshots").addEventListener("click", captureTsdScreenshots);
     $("#clearShotCache").addEventListener("click", clearTsdCache);
-    $("#openTsd").addEventListener("click", openTsdDocument);
     $("#shotEnabled").addEventListener("change", function (event) {
       state.shotTouched = true;
       state.shotPreferred = event.target.checked;
@@ -795,7 +924,12 @@ function browseRow(name, target, isDir, selected) {
       ["#shotDebug", "change"]
     ].forEach(function (pair) {
       var field = $(pair[0]);
-      if (field) field.addEventListener(pair[1], scheduleTsdInspect);
+      if (field) {
+        field.addEventListener(pair[1], function () {
+          renderRunAction();
+          scheduleTsdInspect();
+        });
+      }
     });
 
     $("#closeJsonDialog").addEventListener("click", function () { $("#jsonDialog").close(); });
@@ -1693,10 +1827,52 @@ function browseRow(name, target, isDir, selected) {
       analysisSetTab(tabs[index].getAttribute("data-analysis-tab"));
     });
 
-    $$("#view-pengaturan .tabs [role='tab']").forEach(function (tab) {
+    $$("#settingsDrawer .tabs [role='tab']").forEach(function (tab) {
       tab.addEventListener("click", function () {
         showSettingsTab(tab.dataset.tab);
       });
+    });
+    var settingsTablist = $("#settingsDrawer .tabs[role='tablist']");
+    if (settingsTablist) {
+      settingsTablist.addEventListener("keydown", function (event) {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        var tabs = $$("#settingsDrawer .tabs [role='tab']");
+        var index = tabs.indexOf(document.activeElement);
+        if (index < 0) {
+          index = tabs.findIndex(function (tab) {
+            return tab.dataset.tab === settingsUi.tab;
+          });
+        }
+        var delta = event.key === "ArrowRight" ? 1 : -1;
+        var next = tabs[(index + delta + tabs.length) % tabs.length];
+        if (!next) return;
+        showSettingsTab(next.dataset.tab);
+        next.focus();
+      });
+    }
+    if ($("#openSettingsBtn")) {
+      $("#openSettingsBtn").addEventListener("click", function () {
+        openSettingsDrawer(this);
+      });
+    }
+    if ($("#sidebarAuthBtn")) {
+      $("#sidebarAuthBtn").addEventListener("click", function () {
+        openSettingsDrawer(this);
+      });
+    }
+    if ($("#settingsDrawer")) {
+      $("#settingsDrawer").addEventListener("click", function (event) {
+        if (event.target === event.currentTarget) closeSettingsDrawer();
+      });
+      $("#settingsDrawer").addEventListener("close", function () {
+        if (settingsUi.opener && document.contains(settingsUi.opener)) {
+          settingsUi.opener.focus();
+        }
+      });
+    }
+    $$("[data-settings-close]").forEach(function (button) {
+      button.addEventListener("click", closeSettingsDrawer);
     });
 
     $("#signIn").addEventListener("click", function () {
@@ -1829,13 +2005,14 @@ function browseRow(name, target, isDir, selected) {
 
 
 
-configureFiles({ browse: browseFolder });
+configureFiles({ browse: browseFolder, changed: renderTsdRail });
 configureNav({
   partitions: partitionLoadState,
   compare: compareLoadState,
   backup: backupLoadState,
   tableSources: tableSourcesInit,
-  lineage: lineageInit
+  lineage: lineageInit,
+  settings: openSettingsDrawer
 });
 configureJobs({
   inspectTsd: inspectTsd,

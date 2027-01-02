@@ -11,11 +11,16 @@ var hooks = {
   compare: function () {},
   backup: function () {},
   tableSources: function () {},
-  lineage: function () {}
+  lineage: function () {},
+  settings: function () {}
 };
 
 export function configureNav(next) {
   hooks = Object.assign({}, hooks, next || {});
+}
+
+export function openSettings() {
+  hooks.settings();
 }
 
 export function tsdAvailable() {
@@ -61,6 +66,8 @@ export function applyWorkflowPhases() {
     button.classList.toggle("is-active", active);
     if (active) button.setAttribute("aria-current", "step");
     else button.removeAttribute("aria-current");
+    var step = button.closest(".tsd-step");
+    if (step) step.classList.toggle("is-active", active);
   });
 }
 

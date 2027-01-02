@@ -7,7 +7,7 @@ import {
   setSelectValue
 } from "../core/combo.js";
 import { $, $$, escapeHtml } from "../core/dom.js";
-import { fmtInt, localDateTime } from "../core/format.js";
+import { fmtInt } from "../core/format.js";
 import { compareLanguage, highlightLine } from "../core/highlight.js";
 import { icon } from "../core/icons.js";
 import { state, store } from "../core/state.js";
@@ -553,49 +553,15 @@ function renderCompareTable() {
 
 function renderCompareMetrics() {
   var stats = (state.compare && state.compare.stats) || {};
-  $("#cmpMetricTotal").textContent = state.compare ? fmtInt(stats.total || 0) : "—";
-  $("#cmpMetricSame").textContent = state.compare ? fmtInt(stats.same || 0) : "—";
-  $("#cmpMetricDiff").textContent = state.compare ? fmtInt(stats.different || 0) : "—";
-  $("#cmpMetricSourceOnly").textContent = state.compare ? fmtInt(stats.source_only || 0) : "—";
-  $("#cmpMetricTargetOnly").textContent = state.compare ? fmtInt(stats.target_only || 0) : "—";
+  $("#cmpMetricTotal").textContent = state.compare ? fmtInt(stats.total || 0) : "-";
+  $("#cmpMetricSame").textContent = state.compare ? fmtInt(stats.same || 0) : "-";
+  $("#cmpMetricDiff").textContent = state.compare ? fmtInt(stats.different || 0) : "-";
+  $("#cmpMetricSourceOnly").textContent = state.compare ? fmtInt(stats.source_only || 0) : "-";
+  $("#cmpMetricTargetOnly").textContent = state.compare ? fmtInt(stats.target_only || 0) : "-";
   var changes = compareItems().filter(function (item) {
     return item.status !== "same";
   }).length;
   $("#cmpMetricSelected").textContent = String(changes);
-  $("#cmpStatActions").textContent = String(changes);
-  $("#cmpSummaryEmpty").hidden = Boolean(state.compare);
-  $("#cmpSummaryBody").hidden = !state.compare;
-  if (state.compare) {
-    $("#cmpStatSource").textContent = (state.compare.source && state.compare.source.label) || "—";
-    $("#cmpStatTarget").textContent = (state.compare.target && state.compare.target.label) || "—";
-    $("#cmpStatCompared").textContent = fmtInt(compareItems().length);
-    $("#cmpStatTime").textContent = localDateTime(state.compare.generated_at) || "—";
-    var warnings = state.compare.warnings || [];
-    $("#cmpStatWarnings").textContent = fmtInt(warnings.length);
-    $("#cmpStatWarnings").title = warnings.map(function (item) {
-      return item.measure + ": " + item.message;
-    }).join("\n");
-  }
-}
-
-function renderCompareDetail() {
-  var item = compareItems().filter(function (entry) {
-    return entry.id === state.compareActive;
-  })[0];
-  if (!item) {
-    $("#cmpDetail").innerHTML =
-      '<p class="helper">' + escapeHtml("Select a row to see status, action, and definitions.") + "</p>";
-    return;
-  }
-  $("#cmpDetail").innerHTML =
-    '<div class="cmp-detail-head"><div><h3 class="cmp-detail-name">' +
-      escapeHtml(item.name) + '</h3><p class="cmp-detail-sub">' +
-      escapeHtml(item.type) + (item.parent ? " · " + escapeHtml(item.parent) : "") +
-      " · " + escapeHtml(statusLabel(item.status)) +
-      '</p></div><span class="cmp-status ' + (STATUS_CLASSES[item.status] || "") +
-      '"><span class="dot"></span>' + escapeHtml(statusLabel(item.status)) + "</span></div>" +
-    '<p class="helper">' + escapeHtml("Suggested action") + ": " +
-      escapeHtml((item.action || "Skip")) + "</p>";
 }
 
 function renderDiffLine(line, row, side, language, blockStart, blockEnd, highlight) {
@@ -782,7 +748,6 @@ export function renderCompare() {
   setCompareType("target", state.compareTargetType);
   renderCompareMetrics();
   renderCompareTable();
-  renderCompareDetail();
   renderCompareDiff();
   syncCompareToolbar();
 }
@@ -794,7 +759,6 @@ export function selectCompareRow(id) {
   $$("#compareBody tr").forEach(function (row) {
     row.classList.toggle("is-current", row.getAttribute("data-id") === id);
   });
-  renderCompareDetail();
   renderCompareDiff();
 }
 

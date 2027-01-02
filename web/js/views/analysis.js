@@ -5,9 +5,9 @@ import { highlightCode } from "../core/highlight.js";
 import { icon } from "../core/icons.js";
 import { state } from "../core/state.js";
 import { api, apiReady } from "../core/api.js";
-import { toast, setChip } from "../core/ui.js";
+import { toast } from "../core/ui.js";
 import { addLog, startJob, reportError } from "../core/jobs.js";
-import { showView } from "../core/nav.js";
+import { openSettings } from "../core/nav.js";
 export {
   analysisIsOpen,
   analysisNote,
@@ -246,14 +246,6 @@ import {
       }
       analysisApplyPrefs(data.settings || {});
       analysisApplySourceUI();
-      var missing = data.credentials_missing || [];
-      setChip(
-        $("#spStatus"),
-        missing.length ? "warn" : "ok",
-        missing.length
-          ? "Not signed in"
-          : "Signed in"
-      );
       analysisApplyTabTools(state.analysisTab, false);
       analysisRender();
       if (!(data.workspaces || []).length) {
@@ -743,7 +735,7 @@ import {
       if (action === "model-details") analysisOpenModelDetails();
       else if (action === "model-copy") analysisCopyModelName();
       else if (action === "model-rerun") analysisRun();
-      else showView("pengaturan");
+      else openSettings();
       return;
     }
     if (action === "export-lineage-svg" || action === "export-lineage-png") {

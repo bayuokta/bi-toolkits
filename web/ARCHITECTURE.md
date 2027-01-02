@@ -95,7 +95,8 @@ Cari dengan `grep "function <nama>("`.
 
 `showView`, `applyWorkflowPhases`, `scrollToPhase`, `setSource`,
 `applyTheme`,
-`applyMotion`, `applySidebar`, `showSettingsTab`, `savePreference`,
+`applyMotion`, `applySidebar`, `showSettingsTab`, `openSettingsDrawer`,
+`closeSettingsDrawer`, `savePreference`,
 `loadSystem`, `loadSettings`, `renderSettings`, `loadUpdateCheck`,
 `renderUpdateState`, `loadOutputs`, `renderOutputs`, `openOutput`,
 `revealOutputFolder`.
@@ -120,10 +121,10 @@ Ekstraksi: `loadInstances`, `renderModelAvailability`, `loadWorkspaces`,
 `buildMetadataPayload`, `renderExtractResult`, `startExtractProgress`,
 `runExtraction`, `runAll`, `renderPipelineResult`, `screenshotTarget`,
 `renderScreenshotTarget`, `canRunAll`, `canExtract`, `hasReportWorkbook`,
-`renderRunAction`, `isWorkbooksOnly`, `effectiveScope`, `syncDocumentPanels`,
-`autoFillReportName`.
+`renderRunAction`, `renderStepSummaries`, `renderTsdRail`, `isWorkbooksOnly`,
+`effectiveScope`, `syncDocumentPanels`, `autoFillReportName`.
 
-TSD: `tsdPayload`, `markChecklist`, `renderTsdState`, `loadTsdState`,
+TSD: `tsdPayload`, `renderTsdState`, `loadTsdState`, `renderTsdRail`,
 `inspectTsd`, `scheduleTsdInspect`, `startTsdProgress`, `renderTsdResult`,
 `runTsd`, `captureTsdScreenshots`, `clearTsdCache`, `openTsdDocument`,
 `openTsdFolder`, `loadTsdManual`, `saveTsdManualFile`, `tsdManualPath`,
@@ -134,10 +135,12 @@ screenshot) untuk satu report; `isWorkbooksOnly()`/batch atau sumber yang
 belum siap jatuh ke `runExtraction()` (workbook saja). `effectiveScope()`
 mengisi `#scope` tersembunyi: Service `both`, Desktop model lokal `both`,
 Desktop live `report`; nilai `#scope` hanya dipakai mode Workbooks only.
-`#shotEnabled` berada di samping tombol dan default aktif untuk Service satu
-report. `#runTsd` adalah **Rebuild document**. Panel Document/Screenshot ada
-di `<details id="advancedOptions">`; batch dan scope ada di
-`<details id="advancedWorkbooks">`. Screenshot tidak punya picker sendiri:
+`#shotEnabled` adalah switch di Step 2 dan default aktif untuk Service satu
+report. `#runTsd` adalah item menu **Rebuild document** di `#tsdMoreMenu`.
+Pengaturan Document/Screenshot ada di drawer kanan `#tsdDocDrawer`/
+`#tsdShotDrawer` di dalam `#advancedOptions`; batch dan scope ada di
+Step 1 (`#advancedWorkbooks`). `renderStepSummaries()` mengisi ringkasan
+tahap. Screenshot tidak punya picker sendiri:
 `tsdPayload()` menurunkan `workspace_id`/`report_id` dari combo
 `reportWorkspace`/`serviceReport` lewat `screenshotTarget()`.
 
@@ -158,8 +161,10 @@ Helper node bersama: `clipLabel`, `lineageTypeName`, `nodeHue`,
 
 ## Peta `app.js` — pengaturan
 
-`renderSettings`, `showSettingsTab`, `savePreference`,
-sign-in/sign-out (`/api/settings/sign-in`, `/api/settings/sign-out`).
+`renderSettings`, `renderSidebarAuth`, `showSettingsTab`, `openSettingsDrawer`,
+`closeSettingsDrawer`, `savePreference`, sign-in/sign-out (`/api/settings/sign-in`,
+`/api/settings/sign-out`). Drawer `#settingsDrawer` dibuka lewat
+`#openSettingsBtn`; modul lain memanggil hook nav `openSettings()`.
 Pengaturan hanya berisi tab **Credentials** (akun 365, RLS default) dan
 **Appearance** (tema, server lokal, console, update check); tidak ada tab
 Catalog/snapshot/path dan tidak ada job admin.
@@ -192,7 +197,7 @@ Restore: `runRestore`, `restoreLoadTargets`, `restoreRenderFiles`,
 - Picker: `compareLoadState`, `fillCompareSide`, `loadCompareDatasets`, `setCompareType`, `comparePayload`, `validateCompareForm`.
 - Options: `DEFAULT_OPTIONS`, `loadOptions`, `saveOptions`, `syncOptionControls`, `readOptionControls`, `openOptionsDialog`, `closeOptionsDialog`.
 - Job: `runCompare` (`startJob` `/api/compare/run`), `applyCompareResult`.
-- Render: `renderCompare`, `renderCompareMetrics`, `compareGroups`, `treeRow`, `renderCompareTable`, `renderCompareDetail`, `renderCompareDiff`, `renderDiffPane`.
+- Render: `renderCompare`, `renderCompareMetrics`, `compareGroups`, `treeRow`, `renderCompareTable`, `renderCompareDiff`, `renderDiffPane`.
 - Aksi: `selectCompareRow`, `validateCompare`, `exportCompare`, `generateCompareScript`, `initCompareEvents`.
 - Halaman read-only; `#cmpApply` selalu disabled.
 - Combo Workspace, Desktop, dan Semantic model di Compare memakai lazy-loader `registerComboLoader` (`combo.js`): membuka dropdown memanggil `GET /api/compare/state?t=…` (workspace/instance) atau `/api/analysis/workspaces/{id}/datasets` (model), mempertahankan pilihan yang masih ada, dan menampilkan daftar terbaru. Tidak ada tombol Reload di samping combo; footer popup combo menyediakan **Refresh list**.
@@ -315,12 +320,24 @@ Satu objek `state` dimutasi in-place. Kelompok penting:
 ## Konvensi DOM
 
 - View: `#view-ekstraksi`, `#view-analisa`, `#view-table-sources`, `#view-lineage`,
-  `#view-partisi`, `#view-pengaturan`; navigasi `data-view`.
-- Alur TSD: `#metaSteps` (fase `extract`/`shots`/`document`), `#tsdLock`,
-  `#runExtractLabel`, `#shotTarget`, `#shotEnabled` (header),
-  `#extractionOnly`/`#scopeRow` (Workbooks only), `#advancedOptions`,
-  `#advancedWorkbooks`. Tidak ada `#view-tsd`, `#goTsd`, `#doneToTsd`,
-  atau `#backToExtract`.
+  `#view-partisi`; navigasi `data-view`. Settings bukan view: drawer
+  `#settingsDrawer` dibuka dari `#openSettingsBtn`.
+- Alur TSD: `#metaSteps` (tiga tahap `extract`/`shots`/`document`),
+  `#tsdLock`, `#runExtractLabel`, `#shotTarget`, `#shotEnabled` (Step 2),
+  `#extractionOnly`/`#scopeRow` (Workbooks only), `#advancedOptions`
+  (host drawer), `#advancedWorkbooks` (opsi Step 1), `#tsdMoreBtn`/
+  `#tsdMoreMenu`, `#tsdShotDrawer`, `#tsdDocDrawer`. Tidak ada `#view-tsd`,
+  `#goTsd`, `#doneToTsd`, atau `#backToExtract`.
+- Compare: panel utama full-width; `#compareOptionsDialog` tetap read-only;
+  hanya metric strip, tabel hasil, dan panel Expression comparison (tanpa
+  panel Summary/Item details/About tambahan).
+- Settings: drawer kanan `#settingsDrawer.tsd-drawer--settings` (tabs
+  `#tab-kredensial`/`#tab-tampilan`, panel `#set-kredensial`/`#set-tampilan`,
+  judul `#titlePengaturan`, close `[data-settings-close]`). Footer sidebar
+  memuat `#sidebarAuthBtn` (`#sidebarAuthLabel`, `#sidebarAuthAccount`, dot
+  status) dengan animasi radar pulse CSS pada `.side-auth-dot::before/::after`
+  (dimatikan oleh `html.no-motion`/`prefers-reduced-motion`); collapsed hanya
+  menampilkan tombol bulat 32px.
 - Combo: `<select>` asli disembunyikan (`.combo-native`), tombol
   `.combo-button`, popup bersama `#comboPopup` + `#comboSearch` + `#comboList`.
 - Analisa: tabel `#analyzeTable`, tab `data-tab`, baris membawa

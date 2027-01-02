@@ -467,13 +467,14 @@ import {
       $("#metricReportNote").textContent = reportNote;
       $("#metricReportNote").title = result.coverage || "";
     }
+    $("#spStatus").hidden = false;
     setChip(
       $("#spStatus"),
       result.coverage_complete ? "ok" : "warn",
       result.coverage_complete
         ? "Full coverage"
         : (result.reports_included === false
-          ? "Model only — report usage not included"
+          ? "Model only - report usage not included"
           : "Partial coverage")
     );
     analysisApplyTabTools(state.analysisTab, true);
